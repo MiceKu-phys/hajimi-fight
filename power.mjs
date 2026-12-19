@@ -1,11 +1,11 @@
 // Temporary scoring for the local demo. No audio, rendering or scheduling here.
 // Times are cumulative scene seconds. A replay or speed change cannot add points.
-export const rates={solo:40,duet:44,interrupt:48}
+export const rates={solo:30,duet:30,hiss:15,breakHowl:40,reflect:40,interrupt:0}
 export function winnerOf(scores,first){
   return scores[0]===scores[1]?first:Number(scores[1]>scores[0])
 }
 
-export const count = cat => cat.paws.filter(Boolean).length
+export const count = cat => cat.ratedPaws??cat.paws.filter(Boolean).length
 const confidence=n=>Math.min(1,Math.max(0,(n-.35)/.95))
 export function recognition(result){
   const pts=result.points

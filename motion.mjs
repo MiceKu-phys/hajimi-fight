@@ -1,3 +1,4 @@
+import {cooldown,returnTime} from './rules.mjs'
 // Distance is measured in model units, with local +Z pointing towards the nose.
 const {sin,cos,PI:pi}=Math
 const curve=x=>x<0?0:x>=1?1:x*x*(3-2*x)
@@ -69,16 +70,16 @@ export function exchange(a){
 // A cautious shuffle, a stuck sideways stare, then a delayed airborne
 // retreat. Keep the jump short in real scene seconds, even on a long call.
 function feint(beat,i){
-  if(!beat)return {near:0,lane:0,back:0,flinch:0,tick:0,step:0,creep:0}
+  if(!beat||beat.quiet)return {near:0,lane:0,back:0,flinch:0,tick:0,step:0,creep:0}
   const {t,span,lane,shy,both,trigger}=beat
   const timid=shy===i,lag=timid?.13:0
   const scare=span*trigger+(timid?0:both?.115:.23)
   const r=t-scare
-  const spring=bounds(r/.54,1,timid?1.12:both?.86:.29)
+  const spring=bounds(r/.54,1,timid?.61:both?.37:0)
   const creep=ramp(t,lag,span*.42+lag)
   const near=creep*(1-ramp(r,.045,timid||both?.36:.57))
-  const back=spring.travel*(timid?.98:both?.72:.18)*(1-ramp(t,scare+.53,span))
-  const flinch=pulse(r,-.035,.085,.25,.56)*(timid||both?1:.38)
+  const back=spring.travel*(timid?.52:both?.31:.07)*(1-ramp(t,scare+.53,span))
+  const flinch=pulse(r,-.035,.085,.25,.56)*(timid||both?.55:.12)
   const tick=pulse(t,span*.28,span*.31,span*.34,span*.39)-
     .76*pulse(r,-.19,-.14,-.12,-.06)
   return {near,lane,back,flinch,tick,step:creep*Math.PI*4,creep:Math.sin(creep*pi),
@@ -93,34 +94,44 @@ export function interruption(hit){
   const hard=event.move===0&&!event.blocked
   const size=event.blocked?.55:hard?1:event.move===1?.79:.64
   const spring=bounds((t-.018)/.57,1,size*1.67)
-  const sneak=bounds((t-.73)/.65,2,.46*size)
+  const exit=t-cooldown
+  const sneak=bounds(exit/returnTime,1,.30*size)
   const shock=pulse(t,0,.06,.22,.54)*size
   const land=pulse(t,.385,.485,.52,.72)*size
-  const peek=pulse(t,.49,.7,.88,1.28)
-  const reach=pulse(t,.79,1.27,1.4,1.78)*size
-  const recover=pulse(t,.71,.82,1.27,1.43)
+  const peek=pulse(t,.52,.73,cooldown,cooldown+.35)*.64
+  const reach=pulse(exit,0,.41,.5,returnTime)*size*.55
+  const recover=pulse(exit,0,.13,.48,returnTime)
   const duck=pulse(t,0,.086,.104,.19)*size
-  const back=1.4*size*spring.travel*(1-sneak.travel)-.31*reach
+  const residual=hit.previous&&t<.23?interruption(hit.previous).back*(1-ramp(t,0,.23)):0
+  const back=1.1*size*spring.travel*(1-sneak.travel)-.31*reach+residual
   const turn=event.move===3?-.77:hard?.48:.29
   return {shock,land,peek,reach,recover,duck,back,turn:turn*(shock+.74*peek),
-    carry:1-ramp(t,0,.115),bounce:t<.59?spring:t>=.73&&t<1.38?sneak:null}
+    carry:1-ramp(t,0,.115),bounce:t<.59?spring:exit>=0&&exit<returnTime?sneak:null}
 }
 
-// One full pursuit, a check, then a reversal. Stride phase follows arc
-// length, so a change of viewing speed does not change foot placement.
+// One short arc on a close approach, then plant both feet. Leave the
+// intervening exchanges still instead of rotating through the entire duel.
 export function pursuit(p,mark){
-  const q=Math.max(0,Math.min(1,(p-.04)/.92))
-  // Pass through the end-on views briskly, lingering side-on.
-  const u=q+.082*sin(2*pi*q)
-  const theta=pi*(1-cos(2*pi*u))
-  // A final side step before reversing keeps the middle of a long duet moving.
-  const extra=.82,check=pi*Math.min(1,Math.abs(q-.5)/.145)
-  const arc=theta-.19*sin(2*theta)+extra*(1+cos(check))*.5
-  const sign=q<.5?1:-1
-  const travel=sign>0?arc:4*pi+2*extra-arc
-  const speed=sin(2*pi*u)*(1-.38*cos(2*theta))*(1+.515*cos(2*pi*q))
-  const drive=mark*Math.tanh(speed+sign*.52*sin(check))
-  return {angle:mark*arc,step:travel*14,drive}
+  const out=ramp(p,.04,.34),back=ramp(p,.69,.98)
+  const drive=sin(pi*out)-sin(pi*back)
+  return {angle:mark*.51*(out-back),step:2*pi*(out+back),drive:.67*mark*drive}
+}
+
+// After contact, roll both rigs onto their sides. Kicks run on the same
+// phase as the orbit, so seeking, live catch-up and fast replay agree.
+export function grappleBeat(phase){
+  const u=phase-Math.floor(phase)
+  return pulse(u,.11,.28,.36,.71)
+}
+
+// Keep the side silhouette during calls. Lift over the knot just long
+// enough to see the feet, then settle before the runner takes off.
+export function battleElevation(action,clash,tilt=0){
+  const hit=action?.onset??.18
+  // Start the descent before the clip ends. Match both sides of the cut.
+  const settle=action?.finish?action.progress:(clash-1)*1.4
+  const rise=(action?.finish?1:ramp(clash,hit*.44,hit+.25))*(1-ramp(settle,-.19,.29))
+  return Math.max(.06,Math.min(pi/2-.06,pi/12+tilt+rise*53*pi/180))
 }
 
 export function blocking(a,clash,loser,aspect){
@@ -136,12 +147,17 @@ export function blocking(a,clash,loser,aspect){
   const brace=final&&!a?.finish?pulse(clash,0,hit*.45,hit*.68,hit):0
   const idle=Math.min(2.48,Math.max(1.95,aspect*1.36))
   const roll=a?.finish?1:ramp(clash,hit+.053,1)
-  const orbit=pursuit(active?p:0,mark)
-  const drift=mark*(intro?.35*(1-approach):.32*sin(play*.66)+.16*sin(play*.27))
-  const axis=drift+orbit.angle
-  const cx=mark*(.53*sin(play*.56)-.89*(a?.finish?1:roll))
-  const cz=.51*sin(play*.95)+.55*(a?.finish?1:roll)
-  const spacing=1.72-.175*(play/10)
+  const curl=a?.finish?1-release:ramp(clash,hit,hit+.126)
+  const spin=mark*2*pi*roll
+  const kicks=a?.finish?5:5*Math.max(0,clash-hit)/Math.max(.001,1-hit)
+  const encounter=active?.[0]?.encounter
+  const orbit=pursuit(encounter&&!encounter.quiet?encounter.t/encounter.span:0,encounter?.lane||mark)
+  const fade=encounter?.fade>=0?1-ramp(encounter.fade,0,.36):1
+  const drift=mark*(intro?.35*(1-approach):0)
+  const axis=drift+orbit.angle*fade
+  const cx=-mark*.89*(a?.finish?1:roll)
+  const cz=.55*(a?.finish?1:roll)
+  const spacing=1.72
   const hits=[0,1].map(i=>interruption(active?.[i].reaction))
   const beats=[0,1].map(i=>{
     const actor=active?.[i],now=exchange(actor)
@@ -161,6 +177,10 @@ export function blocking(a,clash,loser,aspect){
       if(fe.jump)for(const k of ['up','load','pitch','lean','lag'])fe.jump[k]*=damp
     }
     const hitPose=hits[i]
+    const dazed=own.move===7,stare=own.move===8
+    const planted=dazed||stare
+    const still=planted&&own.seconds>=.74
+    const respondScale=planted?1-ramp(own.seconds,0,.48):own.released?ramp(own.seconds,0,.38):1
     if(own.reaction){
       fe.jump=hitPose.bounce
       fe.back+=hitPose.back
@@ -168,48 +188,59 @@ export function blocking(a,clash,loser,aspect){
     }
     const self=beats[i],other=beats[1-i]
     const beat=accents({...own,act:own.move,p:q})
-    const hop=beat.slip*(own.motion?.twist>0?1:-1)
+    if(hitPose.carry){
+      const from=own.reaction.from
+      const old=accents({...from,act:from.move,p:from.progress})
+      beat.wind=old.wind*hitPose.carry
+      beat.slip=old.slip*hitPose.carry
+    }
+    const hop=beat.slip*((own.motion||own.reaction?.from.motion)?.twist>0?1:-1)
     const leading=i===a?.first
     const window=intro?(p-(leading?.109:.21))/(leading?.8:.78):0
-    const rem=q>0?(1-q)*own.seconds/q:2
     const lost=a?.finish&&i===loser
     const flee=lost?ramp(p,.05,.28):0
     const bounce=intro?bounds(window,(rush?2:4)+(leading?0:1),rush?1.12:.88):
       lost?bounds((p-.22)/.78,5,.52):
       fe.jump?fe.jump:
+      planted?bounds(0):
       own.move===5?bounds(q,2,.74):
-      other.surprise.up+other.surprise.load>0?other.surprise:
-      active?bounds(1-rem/.4,1,.33):bounds(0)
+      bounds(0)
     const local=bounce.travel
     const run=lost?local*(.3+.7*local):0
-    const sideStep=orbit.drive*(1-.7*fe.near)*(1-.86*hitPose.shock)
+    const sideStep=orbit.drive*fade*(1-.7*fe.near)*(1-.86*hitPose.shock)
     const phase=lost?Math.max(0,(p-.22)/.78)*10*pi:intro?local*pi*(rush?4:6):play*2*pi+i*.71
-    const respond=other.flinch*(1-.46*beat.rigid)+.36*self.counter
+    const respond=respondScale*(other.flinch*(1-.46*beat.rigid)+.36*self.counter)
     const start=3.72-(leading?.15:0)
     const brake=intro?.055*sin(local*pi*2):0
-    const voiceStep=own.move===1?sin(own.seconds*4.35+dir)*.10*sin(q*pi):0
+    const calling=hitPose.carry?own.reaction.from:own
+    const voiceStep=calling.move===1&&!own.encounter?.quiet
+      ? .035*sin(calling.seconds*3+dir)*sin(calling.progress*pi)*(hitPose.carry||1):0
     const range=intro?mix(start,1.72,local)+brake:
       ready?spacing+voiceStep+.36*brace-.30*self.surge+.126*beat.wind+.42*respond:idle
-    const close=fe.near*(.39+.11*(own.motion?.lean??1))-fe.back+self.follow*.184+other.follow*.046
-    const distance=mix(range-close,.64,contact)+run*Math.max(13,aspect*5)
-    const yaw=axis+roll*pi*2
+    const close=fe.near*(.39+.11*(own.motion?.lean??1))-fe.back+self.follow*.184+respondScale*other.follow*.046
+    // Stagger the hind feet, then yield to the opposite cat's kick.
+    const kick=kicks+i*.5
+    const recoil=grappleBeat(kick+.5)*curl
+    const distance=mix(range-close,.57+.102*recoil,contact)+run*Math.max(13,aspect*5)
+    const yaw=axis+spin
     const lateral=hop*.24+dir*(intro?.12:.035)*bounce.lean-
-      dir*(fe.lane*.27*fe.near+.36*contact)+
+      dir*(fe.lane*.27*fe.near+.36*contact*(1-curl))+
       dir*mark*(.25*hitPose.peek+.18*hitPose.shock)
-    const walk=lost?.61*flee:intro?.26*bounce.up:active?.33*pulse(q,.19,.34,.87,1):0
+    const walk=lost?.61*flee:intro?.26*bounce.up:own.move===5?.33*pulse(q,.19,.34,.87,1):0
     return {
       axis,drift,sideStep,sidePhase:orbit.step+i*1.16,hitPose,
       x:cx-dir*distance*cos(yaw)+lateral*sin(yaw),z:cz+dir*distance*sin(yaw)+lateral*cos(yaw),
-      yaw:yaw-dir*pi*flee,flee,run,challenge:intro?curve(p/.23):Number(ready),walk:walk+.49*fe.creep,step:phase+fe.step,bounce,
-      interrupted:own.reaction?.from,clock:own.clock,clipTime:own.elapsed,clipLength:own.clip?.duration,
+      yaw:yaw-dir*pi*flee,flee,run,challenge:intro?curve(p/.23):Number(ready),walk:walk+.29*fe.creep,step:phase+fe.step,bounce,
+      still,quiet:!!own.encounter?.quiet||stare,
+      interrupted:own.reaction?.from,clock:still?own.clock-own.seconds+(stare?0:.74):own.clock,clipTime:own.elapsed,clipLength:own.clip?.duration,
       near:fe.near,lane:fe.lane,chatter:own.chatter,warble:own.warble,flinch:fe.flinch,tick:fe.tick,
       prep:intro?sin(curve(p/.42)*pi):brace,react:Math.max(fe.flinch,respond),
-      press:self.press+.34*other.press,follow:self.follow,
-      rush:self.surge+other.counter,brace,
+      press:self.press+respondScale*.34*other.press,follow:self.follow,
+      rush:self.surge+respondScale*other.counter,brace,
       impact:final?pulse(clash,hit-.014,hit+.02,hit+.06,hit+.16):strongest('impact'),
-      startled:other.impact,pressure:play/10,
-      act:own.move??-1,p:q,motion:own.motion,clash:contact,roll,
-      onset:own.onset,offset:own.offset,seconds:own.seconds,level:active?own.level:(a?.level||0),
+      startled:respondScale*other.impact,pressure:play/10,
+      act:own.move??-1,p:still?0:q,motion:own.motion,clash:contact,roll,curl,kick,recoil,
+      onset:own.onset,offset:own.offset,seconds:still?0:own.seconds,level:active?own.level:(a?.level||0),
       zoom:intro?approach:ready?1:0
     }
   })

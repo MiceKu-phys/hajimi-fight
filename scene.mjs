@@ -1,6 +1,6 @@
 import {separateHeads} from './clearance.mjs'
 import * as T from './vendor/three.js'
-import {blocking,accents,bounds} from './motion.mjs'
+import {blocking,accents,bounds,battleElevation} from './motion.mjs'
 import {makeLimb,footTarget} from './limbs.mjs'
 import {makeTail} from './tail.mjs'
 import {makeHead} from './head.mjs'
@@ -99,7 +99,7 @@ function dorsal(mesh,shape){
     const z=v.getZ(i),x=v.getX(i)*shape.width,y=v.getY(i)
     const peak=Math.exp(-((z+.12)**2)*2.65),top=clamp(y-.4)
     v.setXYZ(i,x,y,z)
-    arc.setXYZ(i,x*(1-.05*peak),y+peak*(.28+.14*top)-.025,z*.975)
+    arc.setXYZ(i,x*(1-.05*peak),y+peak*(.34+.19*top)-.025,z*.975)
   }
   g.computeVertexNormals()
   const bent=new T.BufferGeometry()
@@ -109,11 +109,10 @@ function dorsal(mesh,shape){
   g.morphAttributes.position=[arc]
   mesh.updateMorphTargets()
 }
-export const display={plain:true}
-export function model(scene,cat,images,side,plain=display.plain){
+export function model(scene,cat,images,side){
   const dir=side?-1:1,root=group(scene),frame=group(root),body=bone(frame,'pelvis')
   const shape=shapes[bodyType(cat)],strength=power(cat)/920
-  const material=img=>new T.MeshLambertMaterial(plain?{color:0xf8f8ff,side:T.DoubleSide}:{map:tex(img),side:T.DoubleSide})
+  const material=img=>new T.MeshLambertMaterial({map:tex(img),side:T.DoubleSide})
   const coat=material(images[1])
   const spine=torso(body,coat,[[-1.078,.002,.93],[-1.015,.238,.91],[-.852,.398,.91],
     [-.625,.476,.917],[-.36,.439,.938],[-.106,.408,.944],[.26,.474,.934],
@@ -127,7 +126,7 @@ export function model(scene,cat,images,side,plain=display.plain){
     const s=i%2?1:-1,front=i<2
     const w=(cat.paws[i]?.94+strength*.09:.92)*shape.paw
     const legmat=material(images[i+2]||images[1])
-    if(!plain)legmat.onBeforeCompile=shader=>{
+    legmat.onBeforeCompile=shader=>{
       shader.uniforms.coat={value:coat.map}
       shader.fragmentShader='uniform sampler2D coat;\n'+shader.fragmentShader.replace('#include <map_fragment>',
         'diffuseColor*=mix(texture2D(map,vMapUv),texture2D(coat,vec2(.36+vMapUv.x*.3,vMapUv.y*.68)),smoothstep(.32,.71,vMapUv.y));')
@@ -139,7 +138,7 @@ export function model(scene,cat,images,side,plain=display.plain){
   oval(neck,coat,0,.093,.066,.324,.373,.33)
   const head=bone(neck,'skull',0,.284,.239)
   head.scale.setScalar(.97+.32*(shape.face-1))
-  const express=makeHead(head,cat,images[0],coat,plain)
+  const express=makeHead(head,cat,images[0],coat)
   const wag=makeTail(body,coat,shape.length)
   const bellyShadow=shadow(root,0,0,1.65,2.45,.32)
   let turn=0,focus=0
@@ -156,6 +155,9 @@ export function model(scene,cat,images,side,plain=display.plain){
     r.x+=clamp(pitch-r.x,-.50,.50)*focus
   }
   function update(t,state){
+    // A planted pose has no gait, tail clock or gaze tracking. The rival
+    // continues on its own clock, even while this cat is locked out.
+    if(state.still)t=state.clock
     const {challenge=0,rush=0,press=0,follow=0,startled=0,brace=0,act=-1,motion={},clash=0,flee=0,prep=0,roll=0}=state
     const {near=0,lane=0,tick=0,flinch=0}=state
     const pose=gesture(t,state,dir)
@@ -169,13 +171,19 @@ export function model(scene,cat,images,side,plain=display.plain){
     const air=up*shape.bounce*rigSettings.jump
     const fear=recoil*rigSettings.recoil
     const push=hiss*thrust*(motion.lean??1)
-    const grapple=clash
+    const {curl=0,recoil:yieldToKick=0}=state
+    const grapple=clash*(1-curl)
+    // +Z runs along the spine. Roll about the ribcage, keeping the
+    // lower flank planted and each cat's belly facing its opponent.
+    const bank=curl*(pi/2+.13*sin(roll*4*pi)+.08*yieldToKick)
+    frame.rotation.z=bank
+    frame.position.set(.94*sin(bank),.94*(1-Math.cos(bank))-.42*curl+.05*yieldToKick,0)
     const pawBeat=sin(roll*43+side*2)
     const crab=dir*((.29+.22*(motion.twist||0))*hiss+.14*howl+.13*fear+.09*glance)
     root.rotation.y=dir*(1.29+.17*challenge)+turn+(state.yaw||0)-crab
     // Let the hips lead the side step, then turn the neck back to the rival.
     const sidle=.32*sideStep+dir*(.103*sway+.13*spit+swerve)
-    root.rotation.y-=sidle
+    root.rotation.y-=sidle+curl*(pi/2+dir*(1.29+.17*challenge-pi/2))
     const squat=.21*duck+.12*thud+.115*peek+.08*inhale+.15*load+.193*wind+.135*land+.12*prep+.084*chew
     const jump=.39*lift+.49*air+.24*Math.sin(pi*clash)
     body.rotation.z=.105*prance+dir*(.115*sway+.085*shiver+.16*peek+.116*lean+.084*lift+.065*jolt+grapple*(.2*sin(roll*12)+.09*pawBeat))
@@ -195,7 +203,22 @@ export function model(scene,cat,images,side,plain=display.plain){
     head.rotation.y=crab+.84*sidle+pose.turn+dir*(facing-(.55-.41*challenge)*glance+.162*rush+.208*press+.167*follow-.04*howl+.11*jolt+.22*tilt)+near*(-.40*lane+.08*dir)+.19*tick*dir
     head.rotation.z=twist*(1-.33*howl-.2*press)-dir*(.245*lean+.32*startled)
     head.rotation.x=.22*peek-.22*thud-.14*note+.085*shiver+.31*grapple-.28*pitch+.18*lag-.38+.159*challenge-.106*howl-.53*hiss-.115*press-.141*voice-.18*startled+.18*chew+.114*wind-.12*jolt+.108*grind-.26*flinch+.12*tick-.085*near
-    focus=challenge*(1-.8*near)*(1-clash)*(1-flee)*clamp(.17+.37*peek+.28*reach+.19*howl+.38*hiss+.34*press+.117*rush+.18*fear)
+    if(curl){
+      const blend=(a,b)=>T.MathUtils.lerp(a,b,curl)
+      body.rotation.x=blend(body.rotation.x,.11-.17*yieldToKick)
+      body.position.y=blend(body.position.y,.015)
+      spine.tip.position.y=blend(spine.tip.position.y,-.16)
+      spine.obj.morphTargetInfluences[0]=blend(spine.obj.morphTargetInfluences[0],.76+.23*yieldToKick)
+      neck.position.y=blend(neck.position.y,.81)
+      neck.position.z=blend(neck.position.z,.635*shape.length)
+      neck.rotation.x=blend(neck.rotation.x,.69)
+      head.position.y=blend(head.position.y,.08)
+      head.position.z=blend(head.position.z,.30)
+      head.rotation.x=blend(head.rotation.x,.48-.24*yieldToKick)
+      head.rotation.y=blend(head.rotation.y,.49)
+      head.rotation.z=blend(head.rotation.z,-.23+.14*yieldToKick)
+    }
+    focus=state.still?0:challenge*(1-.8*near)*(1-clash)*(1-flee)*clamp(.17+.37*peek+.28*reach+.19*howl+.38*hiss+.34*press+.117*rush+.18*fear)
     const chatter=state.chatter
     if(chatter!=null){
       head.rotation.x-=.11*chatter
@@ -204,16 +227,16 @@ export function model(scene,cat,images,side,plain=display.plain){
     const vowel=chatter!=null?.17+.87*chatter:state.warble?.13+.96*voice**2:.22+.74*voice
     const opening=act===1?vowel*clamp(voice*5):act===3?.37*voice:
       act===0?.44*hiss+.62*voice:.97*voice
-    const open=act===7?0:(opening+.29*grapple)*rigSettings.jaw*(motion.voice||1)
+    const open=act===7?0:(opening+.29*clash+.29*yieldToKick)*rigSettings.jaw*(motion.voice||1)
     express({...pose,open})
     body.updateMatrix()
-    wag(t,pose,dir,grapple,flee)
+    wag(t,pose,dir,clash,flee,state.still,curl)
     bellyShadow.material.opacity=.32/(1+jump*1.8)
     legs.forEach(({bend,s,front,foot})=>{
       const sole=footTarget(s,front,dir,shape,state,pose,jump,rigSettings.stride)
       bend(body.matrix,spine.tip.position.y,sole)
       foot.position.set(sole.x,.007,sole.z+.048)
-      foot.material.opacity=.42*clamp(1-sole.y*2.3)
+      foot.material.opacity=.42*(1-curl)*clamp(1-sole.y*2.3)
     })
   }
   function dispose(){
@@ -221,12 +244,12 @@ export function model(scene,cat,images,side,plain=display.plain){
     root.traverse(o=>{if(o.isMesh){o.skeleton?.dispose();o.geometry.dispose();materials.add(o.material)}})
     materials.forEach(m=>{m.map?.dispose();m.dispose()});root.removeFromParent()
   }
-  return {root,head,faceRival,cat,images,side,update,rotate:angle=>turn+=angle,reset:()=>turn=0,dispose}
+  return {root,body,head,faceRival,cat,images,side,update,rotate:angle=>turn+=angle,reset:()=>turn=0,dispose}
 }
 
 function startDistance(a,reach){
   if(a.intro)return 11.45-4.3*reach
-  return a.actors?7.15-.16*sin(a.progress*pi):7.26
+  return a.actors?7.35:7.26
 }
 export async function createScene(canvas,onProjection){
   const renderer=new T.WebGLRenderer({canvas,antialias:true})
@@ -234,8 +257,9 @@ export async function createScene(canvas,onProjection){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(39,1,.07,55)
   await arena(scene)
   let models=[],action=null,clash=0,loser=-1,last=0,version=0,yaw=0,tilt=0,drag
+  let w,h
   function resize(){
-    const w=canvas.clientWidth,h=canvas.clientHeight
+    w=canvas.clientWidth;h=canvas.clientHeight
     renderer.setPixelRatio(Math.min(1.65,devicePixelRatio))
     renderer.setSize(w,h,false)
     camera.aspect=w/h;camera.updateProjectionMatrix()
@@ -249,21 +273,13 @@ export async function createScene(canvas,onProjection){
     action=null;loser=-1;clash=0
     models=pair.map((c,i)=>model(scene,c,skins[i],i))
   }
-  function setPlain(value){
-    display.plain=value
-    models=models.map(m=>{
-      const {cat,images,side}=m
-      m.dispose()
-      return model(scene,cat,images,side)
-    })
-  }
   canvas.onpointerdown=e=>{
     drag={x:e.clientX,y:e.clientY}
     canvas.setPointerCapture(e.pointerId)
   }
   canvas.onpointermove=e=>{
     if(!drag)return
-    yaw+=(drag.x-e.clientX)*.009;tilt=clamp(tilt+(e.clientY-drag.y)*.005,-.48,.58)
+    yaw+=(drag.x-e.clientX)*.009;tilt=clamp(tilt+(e.clientY-drag.y)*.005,-.20,1.23)
     drag={x:e.clientX,y:e.clientY}
   }
   canvas.onlostpointercapture=()=>drag=null
@@ -271,7 +287,7 @@ export async function createScene(canvas,onProjection){
   let lastAngle=0,room=0
   function frame(ms){
     requestAnimationFrame(frame)
-    if(ms-last<(action||clash?15:30)||document.hidden)return
+    if(ms-last<(action||clash?15:30)||document.hidden||canvas.closest('.at-home'))return
     const dt=Math.min(.1,(ms-last)/1000);last=ms
     const t=ms*.001,a=action||{},p=a.progress||0
     const ratio=camera.aspect
@@ -279,7 +295,7 @@ export async function createScene(canvas,onProjection){
     const scale=Math.min(1,ratio*clamp(.81-.19*ratio,.625,.718))
     const reach=states[0].zoom
     const contact=states[0].clash
-    const {impact,pressure,brace}=states[0]
+    const {impact,brace}=states[0]
     const press=Math.max(...states.map(s=>s.press)),follow=Math.max(...states.map(s=>s.follow))
     // Keep the first two bounds in shot. Ease back to the winner before
     // the runner's increasing distance could pull the camera off the stage.
@@ -294,9 +310,9 @@ export async function createScene(canvas,onProjection){
     const gap=Math.hypot(states[0].x-states[1].x,states[0].z-states[1].z)
     const margin=a.actors?scale*(.56+4.1*depth**1.6+Math.max(0,gap-3.32)*(.85+1.1*depth)):0
     room+=(margin-room)*(1-Math.exp(-dt*(room<margin?11:5)))
-    const elevation=pi/4+tilt-.065*impact-.048*pressure+.114*depth*depth
-    const radius=room+pullBack+startDistance(a,reach)-contact*1.04-.44*pressure
-      -.38*impact+.32*brace-.46*press-.31*follow
+    const elevation=battleElevation(a,clash,tilt)
+    const radius=room+pullBack+startDistance(a,reach)-contact*1.04-states[0].curl*(.28+1.5*(1-scale))
+      -.18*impact+.32*brace-.18*press-.16*follow
     const center=new T.Vector3()
     models.forEach((m,i)=>{
       const state=states[i]
@@ -310,19 +326,31 @@ export async function createScene(canvas,onProjection){
       models[1].faceRival(models[0].head)
       separateHeads(...models)
     }
-    center.y=(1.07-.26*depth*depth+.17*states[0].challenge+.13*Math.max(...states.map(s=>s.act===0?sin(pi*s.p):0)))*scale
+    center.y=(1.07-.41*states[0].curl-.26*depth*depth+.17*states[0].challenge+.13*Math.max(...states.map(s=>s.act===0?sin(pi*s.p):0)))*scale
+    // Leave the upper stage clear for projected voices without pushing
+    // the nearer cat into the speed control during an end-on view.
+    if(a.actors)center.y+=.31*scale*(1-depth*depth)
     camera.position.set(radius*sin(angle)*Math.cos(elevation),radius*sin(elevation),
       radius*Math.cos(angle)*Math.cos(elevation)).add(center)
     camera.lookAt(center)
     renderer.render(scene,camera)
-    if(a.actors&&onProjection)onProjection(models.map(m=>{
-      const v=m.root.position.clone()
-      v.y=1.32*scale
-      return v.project(camera)
-    }))
+    // Read the rendered skeleton after head separation and camera tracking.
+    // Coordinates are CSS pixels, independent of the WebGL pixel ratio.
+    // The final simulation tick also clears the overlay before the pounce.
+    // Do not republish that tick if rendering follows it by one frame.
+    if(a.actors&&a.progress<1&&onProjection&&models.length===2){
+      const screen=(bone,y)=>{
+        const v=new T.Vector3(0,y,0).applyMatrix4(bone.matrixWorld)
+        v.applyMatrix4(camera.matrixWorldInverse)
+        const unit=scale*h*camera.projectionMatrix.elements[5]/(-2*v.z)
+        v.applyMatrix4(camera.projectionMatrix)
+        return {x:(1+v.x)*w/2,y:(1-v.y)*h/2,unit}
+      }
+      onProjection(models.map(m=>({body:screen(m.body,.98),head:screen(m.head,0)})),a.actors,w,h)
+    }
   }
   requestAnimationFrame(frame)
-  return {setPair,setPlain,pose:(a,c=0,d=-1)=>{action=a;clash=c;loser=d},
+  return {setPair,pose:(a,c=0,d=-1)=>{action=a;clash=c;loser=d},
     reset:()=>{drag=null;room=lastAngle=yaw=tilt=0;models.forEach(m=>m.reset())}}
 }
 export function preview(canvas){
@@ -345,8 +373,6 @@ export function preview(canvas){
     m.update(ms*.001,{act:action,p,...beat,bounce:action===5?bounds(p,3):undefined,walk:action===4?sin(p*pi):0,step:p*pi*4,react:action===4?sin(p*pi):0})
     renderer.render(scene,cam)
   })
-  let plain=display.plain
-  return {draw(cat,images){m?.dispose();m=model(scene,cat,images,0,plain)},
-    setPlain(next){plain=next;if(m)this.draw(m.cat,m.images)},
+  return {draw(cat,images){m?.dispose();m=model(scene,cat,images,0)},
     play(move,audio){action=move;sound=audio;stamp=performance.now()}}
 }

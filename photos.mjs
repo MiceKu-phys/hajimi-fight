@@ -120,4 +120,5 @@ export async function preparePresets(cats){
     cat.images=parts
     cat.thumb=jpg(parts[0])
   })
+  return [a.src,b.src]
 }

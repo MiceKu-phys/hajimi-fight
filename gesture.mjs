@@ -17,14 +17,14 @@ export function gesture(t,state,dir){
   const local=state.clipLength?state.clipTime/state.clipLength:p
   const syllable=state.chatter??voice
   const inhale=howl*(state.clipLength?1-pulse(local,0,.1,.9,1):state.level===0?1:0)
-  const sing=howl*(1-inhale)
+  const sing=howl*(1-inhale)*(state.quiet?.06:.51)
   const note=sing*(.56*sin(phase*5.3+dir)+.44*sin(phase*2.7)+.75*(syllable-.46))
   const sway=sing*sin(phase*3.15+(motion.twist||0)*5)
   const off=phase-(p>0?phase/p*(state.onset??.23):.39)
   const spit=hiss*(pulse(off,.23,.33,.39,.56)+.82*pulse(off,.65,.74,.79,.97))
-  const shiver=hiss*(sin(off*36)+.54*sin(off*61))*pulse(off,-.19,-.05,.59,.94)
+  const shiver=.48*hiss*(sin(off*36)+.54*sin(off*61))*pulse(off,-.19,-.05,.59,.94)
   const prance=Math.abs(sideStep)*sin(sidePhase)
-  const cock=peek*(.72+.28*sin(phase*14))
+  const cock=peek*.75
   a.arch=clamp(a.arch+.26*note+.35*inhale+.54*shock+.48*land+.22*spit,0,1.2)
   a.jolt+=.41*shiver
   a.thrust+=.67*spit
@@ -44,11 +44,11 @@ export function gesture(t,state,dir){
   twist+=dir*(.29*note-.4*inhale+.21*spit+.11*shiver-.42*shock+.17*reach)
   if(carry&&state.interrupted)twist+=dir*carry*(state.interrupted.move===1?.41:-.27)
   const look=-lane*near+(1-near)*dir*clamp(.47+.46*glance+.34*peek-.23*sway+.5*hiss+.22*tilt+.22*sin(t*2.2),-.98,1)
-  const blink=Math.max(pulse((t*.28+dir*.14+1)%1,.91,.937,.948,.99),.42*glance,.23*chew,.36*near,.9*shock,.64*land,.23*spit)
+  const blink=state.still?0:Math.max(pulse((t*.28+dir*.14+1)%1,.91,.937,.948,.99),.42*glance,.23*chew,.36*near,.9*shock,.64*land,.23*spit)
   const pin=clamp((state.flee||0)+hiss+.52*howl+.56*react+.18*glance+.74*shock-.42*peek+.21*note-.17*spit)
   const flash=hiss*clamp(.11+voice*.56+Math.abs(jolt)*.76+.44*spit)*pulse(p,onset-.024,onset+.045,state.offset??.8,1)
   return {a,b,note,sway,spit,shiver,bob,turn,flick,inhale,prance,hiss,howl,mew,chew,glance,twist,look,blink,pin,flash,tilt,grind,recoil,
     paw:clamp(.94*glance+(.24+.22*sway)*howl+.46*spit+.37*reach+.81*mew+.95*chew+.42*hiss+.41*near+.52*flinch),
-    swish:1.01*sin(3*t+dir)*(1-rigid)+hiss*1.28*sin(15*phase)+.73*howl*sin(phase*6)+.68*jolt+.77*shiver+.95*shock+.51*prance,
+    swish:.45*sin(3*t+dir)*(1-rigid)+hiss*1.28*sin(15*phase)+.31*howl*sin(phase*4)+.68*jolt+.77*shiver+.95*shock+.51*prance,
     voice:act===6?0:voice}
 }

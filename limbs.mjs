@@ -1,4 +1,5 @@
 import * as T from './vendor/three.js'
+import {grappleBeat} from './motion.mjs'
 import {clamp} from './photos.mjs'
 
 // Local +Z points towards the nose. Target the sole in the standing frame,
@@ -23,7 +24,15 @@ export function footTarget(s,front,dir,shape,state,pose,jump,stride){
   const z=(front?-.26:.17)*shock+(front?.14*recover:0)+((front?.58:-.645)+s*.073)*shape.length+.34*walk*stride*Math.sin(cycle)+
     (front?.268*reach+.081*hiss:0)+flight*(front?(near?.225:-.12):(near?-.19:.16))+
     .27*pitch+hug*(front?.49+s*.105*beat:.36)
-  return {x,y,z}
+  if(!state.curl)return {x,y,z}
+  // In the rolled frame downward reaches across the opponent's belly.
+  // Hook the shoulders with the front paws, fold and extend the hocks.
+  const {curl,kick,recoil}=state
+  const drive=grappleBeat(kick+(s<0?.22:0))
+  const tx=s*(front?.375:.305)+.052*drive
+  const ty=front?-.13+.12*recoil:.45-.74*drive
+  const tz=front?.285+.104*s-.08*drive:-.18-.255*drive
+  return {x:x+(tx-x)*curl,y:y+(ty-y)*curl,z:z+(tz-z)*curl}
 }
 
 // A continuous surface through shoulder, elbow, carpus and paw, or through

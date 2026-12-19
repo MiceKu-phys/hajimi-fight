@@ -8,7 +8,7 @@ const players=[0,1].map(side=>{
 })
 const root='./assets/voice/'
 export const types=['hiss','growl','mew','chew','fight']
-export const bank=[]
+export const bank=[],catalog=[]
 const last=new Map()
 function envelope(bytes){
   // All bundled WAVs are mono 24 kHz PCM16 with a standard 44-byte header.
@@ -22,6 +22,8 @@ function envelope(bytes){
   return bins.map((v,i)=>Math.min(1,Math.pow((v*.53+(bins[i-1]||0)*.21+(bins[i+1]||0)*.26)/peak, .68)*1.22))
 }
 export const ready=fetch(root+'bank.json').then(r=>r.json()).then(async rows=>{
+  // Replays use bundled timings even when a device cannot play a particular clip.
+  catalog.push(...rows)
   // Optional local audition. Neither the private bank nor its samples ship.
   if(['127.0.0.1','localhost'].includes(location.hostname)&&new URLSearchParams(location.search).get('voice')==='neige'){
     try{
@@ -97,7 +99,10 @@ export function vocalize(actors,rate){
     const volume=featured?(clip?.type==='sample'?.84:.23):both?.50:.78
     a.level=play(i,a.clip,clip,time,rate*(a.clip?.rate||1),volume)
     const channel=players[i]
-    a.chatter=syllable(clip,channel.paused?time:channel.currentTime)
+    const playhead=channel.paused?time:channel.currentTime
+    a.chatter=syllable(clip,playhead)
+    // The projected growl uses the same 25 ms envelope as the jaw.
+    if(a.move===1&&clip)a.wave={env:clip.env,frame:playhead*40}
   })
 }
 

@@ -30,14 +30,14 @@ export function makeTail(body,coat,length){
   const bands=Array.from({length:3},()=>new Float32Array(3))
   const segment=1.48*length/(B-2)
   let previous
-  return (t,pose,dir,grapple,flee=0)=>{
+  return (t,pose,dir,grapple,flee=0,still=false,curl=0)=>{
     const {swish,hiss,b:{lag}}=pose
     const dt=t-previous
     previous=t
     // Follow the root with two damped stages. Snap on first sample or seek.
     const target=carriage(pose,grapple)
     bands.forEach((band,i)=>{
-      const follow=dt>=0&&dt<.25?1-Math.exp(-dt/(i?.062:.035)):1
+      const follow=!still&&dt>=0&&dt<.25?1-Math.exp(-dt/(i?.062:.035)):1
       const source=i?bands[i-1]:target
       for(let k=0;k<3;k++)band[k]+=(source[k]-band[k])*follow
     })
@@ -59,8 +59,8 @@ export function makeTail(body,coat,length){
         trail*(.15-.37*lag+.39*Math.sin(u*5))+flick
       // Pull the tip forward under the pelvis between the hind legs.
       const tucked=-.68-2.47*Math.sin(u*Math.PI*.5)
-      const pitch=free*(1-flee)+tucked*flee
-      const sway=(1-flee)*dir*u*(.29*Math.sin(t*2+dir-2*u)+.21*swish)
+      const pitch=free*(1-flee-curl)+tucked*flee-curl*(.35+2.58*u)
+      const sway=(1-flee)*(1-curl)*dir*u*(.29*Math.sin(t*2+dir-2*u)+.21*swish)
       tangent.set(Math.sin(sway),Math.sin(pitch),-Math.cos(pitch)).normalize()
       const size=(.094-.012*u-.025*u**3)*(1+.21*hiss)
       // Turn along the floor before crossing it, keeping every link rigid.

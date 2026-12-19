@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
+<meta name="hf-ring" content="1">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#201c18">
@@ -21,14 +22,36 @@
 <symbol id="bolt" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M11 1h10l-7 9h6L5 24l4-11H3z"/></symbol>
 <symbol id="pin" viewBox="0 0 24 24"><path d="M20 10q0 5-8 12-8-7-8-12a8 8 0 1 1 16 0z"/><circle cx="12" cy="10" r="2.5"/></symbol>
 </svg>
-<main id="arena">
+<main id="arena" class="at-home">
+  <section id="lobby" aria-label="游戏首页">
+    <div class="rays"></div>
+    <h1>哈基米<span>对决</span><small>HAJIMI　FIGHT</small></h1>
+    <div class="posters" aria-hidden="true">
+      <svg class="ginger" viewBox="290 6 152 166">
+        <defs><path id="gingerHead" d="M317 86 Q300 43 307 45 Q318 44 342 67 Q360 64 381 58 Q405 11 411 23 Q417 39 413 71 C433 110 411 142 389 151 Q369 167 334 145 Q310 127 317 86Z"/><clipPath id="gingerClip"><use href="#gingerHead"/></clipPath></defs>
+        <use href="#gingerHead" stroke="#231f28" stroke-width="10"/><use href="#gingerHead" stroke="white" stroke-width="6"/>
+        <image width="520" height="390" clip-path="url(#gingerClip)"/>
+      </svg>
+      <svg class="gray" viewBox="6 16 174 168">
+        <defs><path id="grayHead" d="M30 83 Q19 32 24 34 Q34 33 59 52 Q89 47 116 54 Q156 28 154 39 L149 83 C175 116 148 151 110 164 Q89 180 60 162 C28 147 15 115 30 83Z"/><clipPath id="grayClip"><use href="#grayHead"/></clipPath></defs>
+        <use href="#grayHead" stroke="#231f28" stroke-width="10"/><use href="#grayHead" stroke="white" stroke-width="6"/>
+        <image width="520" height="390" clip-path="url(#grayClip)"/>
+      </svg>
+      <strong>VS</strong>
+    </div>
+    <div class="entries">
+      <button id="photoStart" disabled><svg><use href="#camera"/></svg><span>拍照识猫<small>测战力 · 抽词条</small></span></button>
+      <button id="quick" disabled><svg><use href="#swords"/></svg><span>直接对战<small>自选猫咪 · 随机或约好友</small></span></button>
+    </div>
+  </section>
+
   <canvas id="view" aria-label="三维对战场，拖动可环视斗兽场"></canvas>
   <div class="shade"></div>
   <header>
-    <div class="brand">
+    <button id="home" class="brand" aria-label="返回首页">
       <svg viewBox="0 0 64 56" fill="#ffcb35"><path d="M6 2 23 13Q32 10 41 13L58 2 57 22Q68 46 32 54-4 46 7 22Z"/><path d="M12 24 27 29Q23 39 12 24M52 24 37 29Q41 39 52 24M28 38h8l-4 4z" fill="#201b18"/></svg>
-      <div>哈基米对决<small>HAJIMI FIGHT</small></div>
-    </div>
+      <span>返回首页<small>HAJIMI FIGHT</small></span>
+    </button>
     <nav><button id="collection"><svg><use href="#paw"/></svg>猫咪图鉴</button>
     <button id="records"><svg><use href="#history"/></svg>对战记录</button>
     <button class="circle" id="audio" aria-label="关闭音效"><svg><use href="#sound"/></svg></button>
@@ -42,15 +65,30 @@
     </div>
     <button class="player right" aria-label="选择对手"></button>
   </section>
-  <div id="modes" aria-label="模型显示"><button data-plain="1" aria-pressed="true">白模</button><button data-plain="0" aria-pressed="false">照片猫</button></div>
-  <div id="status"></div>
-  <div id="speech"><span></span><span></span></div>
-  <div class="controls">
-    <button id="collect" class="action"><span><svg><use href="#camera"/></svg>拍照收猫</span></button>
-    <button id="fight" class="action primary" disabled><span><svg><use href="#swords"/></svg>开始对战</span></button>
-    <button id="opponent" class="action"><span><svg><use href="#swap"/></svg>更换对手</span></button>
+  <div id="matchup" hidden>
+    <div class="skill" hidden></div>
+    <div class="skill" hidden></div>
+    <div id="dazed" hidden aria-label="罚站中"><i></i><i></i><i></i></div>
+    <div id="verdict" hidden role="status">
+      <svg viewBox="0 0 120 76" aria-hidden="true">
+        <path d="M9 26H60L50 6 113 38 50 70 60 50H9L21 38Z"/>
+        <path d="M9 26H60L50 6 113 38 50 70 60 50H9L21 38Z"/>
+        <path d="m38 29-7 18m22-18-7 18" stroke-width="5"/>
+      </svg>
+      <b></b><strong></strong>
+    </div>
   </div>
-  <footer><span><svg><use href="#pin"/></svg>白模练习场</span><span id="hint">拖动环视 · 双击复位</span></footer>
+  <div id="status"></div>
+  <div class="controls">
+    <button id="myCat" class="action"><span><svg><use href="#paw"/></svg>选择我方</span></button>
+    <button id="fight" class="action primary" disabled><span><svg><use href="#swords"/></svg>开始对战</span></button>
+    <button id="opponent" class="action"><span><svg><use href="#swap"/></svg>选择对手</span></button>
+  </div>
+  <div class="extras">
+    <button id="randomBattle"><svg viewBox="0 0 24 24"><path d="M3 6h3c5 0 7 12 12 12h3m-3-3 3 3-3 3M3 18h3q2 0 4-3m4-6q2-3 4-3h3m-3-3 3 3-3 3"/></svg>随机对战</button>
+    <button id="friendBattle"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a7 6 0 0 1 14 0v2m3-13v6m-3-3h6"/></svg>好友对战</button>
+  </div>
+  <footer><span><svg><use href="#pin"/></svg>对战练习场</span><span id="hint">拖动环视 · 双击复位</span></footer>
   <div id="during" hidden><strong></strong><div id="speed" role="group" aria-label="观看速度">
     <button data-speed="1" aria-pressed="true">1×</button><button data-speed="2" aria-pressed="false">2×</button><button data-speed="3" aria-pressed="false">3×</button>
   </div></div>
@@ -134,6 +172,12 @@ document.addEventListener('click', event => {
 async function start() {
   sw = navigator.serviceWorker
   if (!sw || !isSecureContext) throw new Error('HTTPS required')
+  sw.addEventListener('message',event=>{
+    const {type,done,total}=event.data||{}
+    if(type!=='hf-install'||!meter.isConnected||!(total>0))return
+    meter.max=total;meter.value=done
+    meterText.textContent='准备游戏 '+Math.floor(100*done/total)+'% · '+(done/1e6).toFixed(1)+' / '+(total/1e6).toFixed(1)+' MB'
+  })
   sw.addEventListener('controllerchange', () => {
     if (applying && panel.isConnected && document.getElementById('modal').open) location.reload()
   })
@@ -155,23 +199,29 @@ async function start() {
       worker?.addEventListener('statechange', () => {
         if (worker.state === 'redundant') reject(new Error('install failed'))
       })
-      setTimeout(resolve, 15000)
+      setTimeout(resolve, 60000)
     })
   }
   if (!pending) say(sw.controller ? '已缓存，可离线对战' : '正在准备离线资源')
   if (existing) check()
 }
 const status = document.getElementById('status')
-status.textContent = '正在准备练习场…'
+status.innerHTML='<span>正在连接…</span><progress class="hfMeter" aria-label="准备游戏"></progress><small>仅加载基础游戏 · 不含识猫包</small>'
+const [meterText,meter]=status.children
 try {
   await start()
 } catch {
   say('离线缓存不可用，仍可在线游玩')
   button.hidden = true
 }
-status.textContent = ''
+status.textContent = '正在打开游戏…'
 window.hajimiModelCached = async () => !!sw?.controller && await ask(sw.controller, 'model')
-await import('./app.mjs')
+try{
+  await import('./app.mjs')
+  if(status.textContent==='正在打开游戏…')status.textContent=''
+}catch{
+  status.innerHTML='加载失败，请检查网络 <button onclick="location.reload()">重试</button>'
+}
 </script>
 </body>
 </html>
