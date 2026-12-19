@@ -414,6 +414,16 @@ footer{color:#64697c;text-shadow:none}
   .entries:has(#ringHome) small{display:none}
 }
 
+#coatCircle{position:absolute;z-index:3;transform:translate(-50%,-50%);border:2px dashed #74eeff;outline:1px solid #152236;border-radius:50%;box-shadow:0 0 0 2px #12243366,inset 0 0 0 1px #153344;touch-action:none;cursor:grab}
+#coatCircle:after{content:"";position:absolute;inset:50% auto auto 50%;width:32px;height:32px;transform:translate(-50%,-50%);border-radius:50%}
+#photo.pickingCoat #coatCircle{outline:2px solid white}
+#box #coatPanel{border-radius:13px;padding:9px;background:#e9f1f0}
+#box #coatPanel small{display:block;margin-top:6px;font-size:12px;color:#46505c}
+#box #coatPanel button{background:white;padding:8px}
+#box #coatPanel #pickCoat[aria-pressed=true]{background:#61dffa}
+#swatch{height:19px;width:19px;border-radius:50%;border:1px solid #0005}
+#coatSize{flex:1;min-width:30px;accent-color:#217898}
+
 #help.available{position:relative}
 #help.available::after{content:'';position:absolute;top:0;right:0;width:10px;height:10px;border-radius:50%;background:#ffb900;border:2px solid white}
 #box section.split button{flex-shrink:0}

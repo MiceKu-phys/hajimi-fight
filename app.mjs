@@ -1,3 +1,4 @@
+import {coatPicker} from './coat.mjs'
 import {entrances,entries} from './routines.mjs'
 import {pickRival} from './challenge.mjs'
 import {installRooms} from './rooms.mjs'
@@ -319,6 +320,7 @@ async function editor(file,target,cloud,onAdopt,auto){
     '<div class="cropTools"><b>框住猫脸</b><button id="fitPhoto">选整张</button><button id="resetFace">重置框</button></div>'+
     '<label class="row">大小<input type="range" id="zoomFace" min="1" max="150" step=".25" aria-label="脸框大小"></label>'+
     '<p class="cropHint">拖动黄框，拉四角或双指缩放。'+(target?'保留身体、战力和词条。':'身体和四肢自动取毛色。')+'</p>'+
+    (target?'':'<div id="coatPanel"><div class="cropTools"><button id="pickCoat" aria-pressed="false"><i id="swatch"></i>取毛色</button><input id="coatSize" aria-label="取毛范围" type="range" min="4" max="32" step=".5"><button id="autoCoat">自动</button></div><small></small></div>')+
     '<details id="precision"><summary>微调宽高、角度和鼻尖</summary>'+
     [['size','宽度',1,150],['height','高度',1,150],['angle','框角度',-180,180]].map(([id,s,min,max])=>'<label class="row">'+s+'<input type="range" id="'+id+'" min="'+min+'" max="'+max+'" step=".25"></label>').join('')+
     '<button id="pinNose" aria-pressed="false">定位鼻尖</button> <small>开启后点照片上的鼻子</small></details>'+
@@ -350,6 +352,7 @@ async function editor(file,target,cloud,onAdopt,auto){
     if(!hasBody)boxes[1]=sampleCoat(boxes[0])
     return paws.some(Boolean)?boxes:boxes.slice(0,2)
   }
+  const picker=target?null:coatPicker(photo,$('#coatPanel'),draw)
   const paws=[false,false,false,false]
   const original=target?null:owned.find(c=>c.photoKey===photoKey&&c.assessed)
   function assess(r){
@@ -371,7 +374,7 @@ async function editor(file,target,cloud,onAdopt,auto){
     scan.hidden=cloud
     scan.textContent=processing?'取消识别':rating.assessed?'重新识别':'自动识别'
     if(!processing&&!cloud)modelAvailable().then(cached=>{
-      if(!processing&&scan.isConnected&&!cached)scan.textContent='下载识别 · '+modelSize
+      if(!processing&&scan.isConnected&&!cached)scan.textContent='下载模型 · '+modelSize
     })
   }
   const cancel=()=>{controller?.abort();cancelAnimationFrame(frame)}
@@ -424,6 +427,7 @@ async function editor(file,target,cloud,onAdopt,auto){
   editBox.ontoggle=()=>{if(editBox.open)draw()}
   function update(){
     const parts=patches(img,textureBoxes(),true)
+    picker?.apply(img,parts)
     const head=boxes[0]
     const key=JSON.stringify(head)
     if(key!==outlineKey){custom=null;outlineKey=key}
@@ -440,6 +444,7 @@ async function editor(file,target,cloud,onAdopt,auto){
   }
   function draw(){
     const b=boxes[0]
+    if(picker)picker.locate(img,hasBody?boxes[1]:sampleCoat(b))
     $('#nose').hidden=!nose
     if(nose)Object.assign($('#nose').style,{left:nose.x*100+'%',top:nose.y*100+'%'})
     Object.assign(rect.style,{top:(b.y-b.h/2)/H*100+'%',left:(b.x-b.w/2)/W*100+'%',
@@ -467,7 +472,7 @@ async function editor(file,target,cloud,onAdopt,auto){
     draw()
   }
   const pin=$('#pinNose')
-  pin.onclick=()=>pin.setAttribute('aria-pressed',pin.getAttribute('aria-pressed')!=='true')
+  pin.onclick=()=>{picker?.cancel();pin.setAttribute('aria-pressed',pin.getAttribute('aria-pressed')!=='true')}
   const resetPointers=bindCrop(photo,()=>boxes[0],changeFace,pin,p=>{
     nose={x:p.x/W,y:p.y/H,score:1}
     changeFace(boxes[0])
@@ -495,13 +500,16 @@ async function editor(file,target,cloud,onAdopt,auto){
       // Preserve identified fur and paw samples in their local orientation.
       return i?{...rotated,w:b.w,h:b.h,angle:b.angle+turn*Math.PI/2}:rotated
     })
+    picker?.turn(W,H,turn)
     img=workingPhoto(img,turn)
     mount();draw()
   })
   draw()
   $('#adopt').onclick=async()=>{
     const btn=$('#adopt');btn.disabled=true;manual=true;cancel();update()
-    const [face,fur,...legs]=patches(img,textureBoxes())
+    const parts=patches(img,textureBoxes())
+    picker?.apply(img,parts,true)
+    const [face,fur,...legs]=parts
     try{
       const texture=jpg(mirror?.portrait||face)
       if(target){
@@ -514,7 +522,7 @@ async function editor(file,target,cloud,onAdopt,auto){
         return
       }
       const cat={...stats,name:$('#name').value.trim()||'巷口哈基米',face:texture,
-        fur:jpg(fur),legs:paws.map((found,i)=>found?jpg(legs[i]):null),paws:[...paws]}
+        fur:jpg(fur),legs:paws.map((found,i)=>found&&legs[i]?jpg(legs[i]):null),paws:[...paws]}
       const key=await store('add',cat)
       cat.id=key+4;owned.unshift(cat)
       if(revision===editRevision&&dialog.open)onAdopt(cat)

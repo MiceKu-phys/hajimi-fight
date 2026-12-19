@@ -55,6 +55,9 @@ export function makeLimb(frame,material,s,front,shape,w){
   const pos=new T.BufferAttribute(new Float32Array(uv.length*1.5),3).setUsage(T.DynamicDrawUsage)
   geo.setIndex(idx);geo.setAttribute('position',pos)
   geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  const coatUv=new T.BufferAttribute(new Float32Array(uv.length),2).setUsage(T.DynamicDrawUsage)
+  const inverse=new T.Matrix4(),local=new T.Vector3()
+  geo.setAttribute('coatUv',coatUv)
   const limb=new T.Mesh(geo,material)
   limb.name=(front?'foreleg':'hindleg')+s
   limb.frustumCulled=false;limb.castShadow=limb.receiveShadow=true;frame.add(limb)
@@ -63,7 +66,8 @@ export function makeLimb(frame,material,s,front,shape,w){
     const a=j*2*Math.PI/columns
     return [Math.sin(a),Math.cos(a)]
   })
-  return (matrix,chest,foot)=>{
+  return (matrix,chest,foot,arch=0)=>{
+    inverse.copy(matrix).invert()
     anchor.set(s*shape.width*(front?.28:.299),.93+(front?chest:0),
       ((front?.55:-.60)+s*.034)*shape.length).applyMatrix4(matrix)
     const {x,y,z}=foot
@@ -99,9 +103,21 @@ export function makeLimb(frame,material,s,front,shape,w){
       }
       for(let j=0;j<=columns;j++){
         const [sin,cos]=angles[j]
-        pos.setXYZ(i*(columns+1)+j,ring[0]+ring[3]*sin,ring[1],ring[2]+ring[4]*cos)
+        const index=i*(columns+1)+j
+        pos.setXYZ(index,ring[0]+ring[3]*sin,ring[1],ring[2]+ring[4]*cos)
+        // Project the upper leg onto the torso's side UVs in its rest pose.
+        // Undo chest lift and approximate the inverse of dorsal() during a hiss.
+        if(uv[index*2+1]>.20){
+          local.fromBufferAttribute(pos,index).applyMatrix4(inverse)
+          const z=local.z/(shape.length*(1-.025*arch))
+          const peak=arch*Math.exp(-((z+.12)**2)*2.65)
+          const y=local.y-chest*clamp((z+.52)/1.08)+.025*arch
+          const rest=y-peak*(.34+.19*clamp((y-.34*peak-.4)/(1+.19*peak)))
+          coatUv.setXY(index,clamp((z+1.078)/2.113),clamp(.5+(rest-.89)*.85))
+        }
       }
     }
+    coatUv.needsUpdate=true
     pos.needsUpdate=true;geo.computeVertexNormals()
   }
 }

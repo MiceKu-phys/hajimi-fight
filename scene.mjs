@@ -128,8 +128,10 @@ export function model(scene,cat,images,side){
     const legmat=material(images[i+2]||images[1])
     legmat.onBeforeCompile=shader=>{
       shader.uniforms.coat={value:coat.map}
-      shader.fragmentShader='uniform sampler2D coat;\n'+shader.fragmentShader.replace('#include <map_fragment>',
-        'diffuseColor*=mix(texture2D(map,vMapUv),texture2D(coat,vec2(.36+vMapUv.x*.3,vMapUv.y*.68)),smoothstep(.32,.71,vMapUv.y));')
+      shader.vertexShader='attribute vec2 coatUv; varying vec2 vCoatUv;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n vCoatUv=coatUv;')
+      shader.fragmentShader='uniform sampler2D coat; varying vec2 vCoatUv;\n'+shader.fragmentShader.replace('#include <map_fragment>',
+        'diffuseColor*=mix(texture2D(map,vMapUv),texture2D(coat,vCoatUv),smoothstep(.24,.69,vMapUv.y));')
     }
     const bend=makeLimb(frame,legmat,s,front,shape,w)
     legs.push({bend,s,front,foot:shadow(root,0,0,.51,.63,.42)})
@@ -257,7 +259,7 @@ export function model(scene,cat,images,side){
     bellyShadow.material.opacity=.32/(1+jump*1.8)
     legs.forEach(({bend,s,front,foot})=>{
       const sole=footTarget(s,front,dir,shape,state,pose,jump,rigSettings.stride)
-      bend(body.matrix,spine.tip.position.y,sole)
+      bend(body.matrix,spine.tip.position.y,sole,spine.obj.morphTargetInfluences[0])
       foot.position.set(sole.x,.007,sole.z+.048)
       foot.material.opacity=.42*(1-curl)*clamp(1-sole.y*2.3)
     })
