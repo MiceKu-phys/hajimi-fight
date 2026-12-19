@@ -1,0 +1,233 @@
+[
+  {
+    "type": "hiss",
+    "file": "hiss-146963.wav",
+    "source": "https://freesound.org/people/Zabuhailo/sounds/146963/",
+    "name": "catHisses1.wav by Zabuhailo",
+    "seconds": [
+      0.32,
+      1.32
+    ],
+    "duration": 1.0
+  },
+  {
+    "type": "hiss",
+    "file": "hiss-819958.wav",
+    "source": "https://freesound.org/people/rickismyname/sounds/819958/",
+    "name": "Cat hissing by rickismyname",
+    "seconds": [
+      1.46,
+      2.31
+    ],
+    "duration": 0.85
+  },
+  {
+    "type": "hiss",
+    "file": "hiss-146960.wav",
+    "source": "https://freesound.org/people/Zabuhailo/sounds/146960/",
+    "name": "catHisses.wav by Zabuhailo",
+    "seconds": [
+      1.05,
+      2.27
+    ],
+    "duration": 1.22
+  },
+  {
+    "type": "hiss",
+    "file": "hiss-750495.wav",
+    "source": "https://freesound.org/people/Sadiquecat/sounds/750495/",
+    "name": "Angry Cat (Perran) by Sadiquecat",
+    "seconds": [
+      8.21,
+      9.39
+    ],
+    "duration": 1.18
+  },
+  {
+    "type": "growl",
+    "file": "growl-656619.wav",
+    "source": "https://freesound.org/people/Kinoton/sounds/656619/",
+    "name": "Angry Cat by Kinoton",
+    "seconds": [
+      0.32,
+      2.44
+    ],
+    "duration": 2.12
+  },
+  {
+    "type": "growl",
+    "file": "growl-146967.wav",
+    "source": "https://freesound.org/people/Zabuhailo/sounds/146967/",
+    "name": "catGrowlsAndHowling.wav by Zabuhailo",
+    "seconds": [
+      1.62,
+      4.82
+    ],
+    "duration": 3.2
+  },
+  {
+    "type": "growl",
+    "file": "growl-679954.wav",
+    "source": "https://freesound.org/people/dinoroki/sounds/679954/",
+    "name": "Cat Growling and Hissing by dinoroki",
+    "seconds": [
+      0.37,
+      2.44
+    ],
+    "duration": 2.07
+  },
+  {
+    "type": "growl",
+    "file": "growl-532226.wav",
+    "source": "https://freesound.org/people/patchytherat/sounds/532226/",
+    "name": "angry cat.wav by patchytherat",
+    "seconds": [
+      6.02,
+      7.28
+    ],
+    "duration": 1.26
+  },
+  {
+    "type": "growl",
+    "file": "growl-675401.wav",
+    "source": "https://freesound.org/people/craigsmith/sounds/675401/",
+    "name": "S30-13 Vicious alley cat fight.wav by craigsmith",
+    "seconds": [
+      11.34,
+      12.98
+    ],
+    "duration": 1.64
+  },
+  {
+    "type": "mew",
+    "file": "mew-813113.wav",
+    "source": "https://freesound.org/people/qubodup/sounds/813113/",
+    "name": "Cat Meowing by qubodup",
+    "seconds": [
+      0,
+      0.6
+    ],
+    "duration": 0.598
+  },
+  {
+    "type": "mew",
+    "file": "mew-333916.wav",
+    "source": "https://freesound.org/people/lextrack/sounds/333916/",
+    "name": "Cat Meowing by lextrack",
+    "seconds": [
+      0.07,
+      1.33
+    ],
+    "duration": 1.26
+  },
+  {
+    "type": "mew",
+    "file": "mew-381783.wav",
+    "source": "https://freesound.org/people/ghostlung/sounds/381783/",
+    "name": "Cat Meow by ghostlung",
+    "seconds": [
+      1.23,
+      2.64
+    ],
+    "duration": 1.41
+  },
+  {
+    "type": "mew",
+    "file": "mew-414042.wav",
+    "source": "https://freesound.org/people/nekoninja/sounds/414042/",
+    "name": "cat meowing by nekoninja",
+    "seconds": [
+      0.73,
+      2.68
+    ],
+    "duration": 1.95
+  },
+  {
+    "type": "chew",
+    "file": "chew-461202.wav",
+    "source": "https://freesound.org/people/tovje_amma/sounds/461202/",
+    "name": "12-3_cat_eating3.wav by tovje_amma",
+    "seconds": [
+      0.75,
+      2.06
+    ],
+    "duration": 1.31
+  },
+  {
+    "type": "chew",
+    "file": "chew-753525.wav",
+    "source": "https://freesound.org/people/HECKFRICKER/sounds/753525/",
+    "name": "Cat Eating Wet Food, Close Perspective by HECKFRICKER",
+    "seconds": [
+      5.27,
+      6.96
+    ],
+    "duration": 1.69
+  },
+  {
+    "type": "fight",
+    "file": "fight-316916.wav",
+    "source": "https://freesound.org/people/Rudmer_Rotteveel/sounds/316916/",
+    "name": "Cats Fighting Amplified and Noise removed by Rudmer_Rotteveel",
+    "seconds": [
+      11.46,
+      13.34
+    ],
+    "duration": 1.88
+  },
+  {
+    "type": "fight",
+    "file": "fight-656619.wav",
+    "source": "https://freesound.org/people/Kinoton/sounds/656619/",
+    "name": "Angry Cat by Kinoton",
+    "seconds": [
+      9.57,
+      11.55
+    ],
+    "duration": 1.98
+  },
+  {
+    "type": "warble",
+    "file": "warble-471059.wav",
+    "source": "https://freesound.org/people/Islabonita/sounds/471059/",
+    "name": "Cat_growl.wav by Islabonita",
+    "seconds": [
+      101.49,
+      106.69
+    ],
+    "duration": 5.2
+  },
+  {
+    "type": "warble",
+    "file": "warble-532226.wav",
+    "source": "https://freesound.org/people/patchytherat/sounds/532226/",
+    "name": "angry cat.wav by patchytherat",
+    "seconds": [
+      8.65,
+      10.64
+    ],
+    "duration": 1.99
+  },
+  {
+    "type": "howl",
+    "file": "howl-675401.wav",
+    "source": "https://freesound.org/people/craigsmith/sounds/675401/",
+    "name": "S30-13 Vicious alley cat fight.wav by craigsmith",
+    "seconds": [
+      7.47,
+      11.13
+    ],
+    "duration": 3.66
+  },
+  {
+    "type": "howl",
+    "file": "howl-471059.wav",
+    "source": "https://freesound.org/people/Islabonita/sounds/471059/",
+    "name": "Cat_growl.wav by Islabonita",
+    "seconds": [
+      75.13,
+      81.65
+    ],
+    "duration": 6.52
+  }
+]
