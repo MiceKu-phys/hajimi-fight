@@ -67,7 +67,7 @@ export function coatPicker(photo,panel,refresh){
   }
   // Isolate fur gestures from the face's drag and pinch handler.
   photo.addEventListener('pointerdown',e=>{
-    if(document.getElementById('pinNose')?.getAttribute('aria-pressed')==='true')return
+    if(!enabled()&&photo.classList.contains('locked'))return
     if(!enabled()&&e.target!==circle)return
     e.stopImmediatePropagation()
     if(drag!=null)return
@@ -83,7 +83,6 @@ export function coatPicker(photo,panel,refresh){
     },true)
   }
   pick.onclick=()=>{
-    document.getElementById('pinNose')?.setAttribute('aria-pressed','false')
     enable(!enabled())
   }
   auto.onclick=()=>{selected=diameter=null;enable(false);refresh()}
@@ -104,7 +103,7 @@ export function coatPicker(photo,panel,refresh){
     }
     const result=cache.result
     swatch.style.background=result?'rgb('+result.color.join(',')+')':'transparent'
-    feedback.textContent=!result?'这里是透明区域，请挪到毛发上。':selected?'已手动取毛 · 拖动蓝圈可修改':'自动取毛 · 拖蓝圈或点「取毛色」'
+    feedback.textContent=!result?'这里是透明区域，请挪到毛发上。':selected?'已手动取毛 · 点「取毛色」可修改':'自动取毛 · 点「取毛色」后在照片上选取'
     if(result)parts[1]=result.canvas
     // A deliberate swatch override applies even to detected feet. Keep the
     // observed paw flags and stats intact, but drop their old image patches.

@@ -97,46 +97,50 @@ export function resizeFace(b,sx,sy,dx,dy,W,H){
   return fitFace({...next,x:b.x+cs*u-sn*v,y:b.y+sn*u+cs*v},W,H)
 }
 
-export function bindCrop(photo,current,change,pin,placeNose){
+export function bindCrop(photo,current,change,locked,remember){
   const pointers=new Map()
-  let start
-  const point=e=>{
+  let start,changed=false
+  const reset=()=>{pointers.clear();start=null;changed=false}
+  function point(e){
     const r=photo.getBoundingClientRect(),{width,height}=photo.querySelector('canvas')
-    return {x:(e.clientX-r.left)*width/r.width,y:(e.clientY-r.top)*height/r.height}
+    return {x:(e.clientX-r.left)*width/r.width,y:(e.clientY-r.top)*height/r.height,px:width/r.width}
   }
   function measure(){
     const [a,b]=pointers.values()
     return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))}
   }
   photo.onpointerdown=e=>{
-    if(e.button!==0||pointers.size>=2)return
+    if(locked()||e.button!==0||pointers.size>=2||(!start&&pointers.size))return
     const p=point(e),b=current()
-    if(pin.getAttribute('aria-pressed')==='true'){
-      placeNose(p);pin.setAttribute('aria-pressed','false');return
-    }
     pointers.set(e.pointerId,p);photo.setPointerCapture(e.pointerId)
     if(pointers.size===2){start={...measure(),b};return}
     const corner=e.target.dataset.corner
-    start={...p,b,corner}
     const dx=p.x-b.x,dy=p.y-b.y,cs=Math.cos(b.angle),sn=Math.sin(b.angle)
-    if(!corner&&(Math.abs(dx*cs+dy*sn)>b.w/2||Math.abs(dy*cs-dx*sn)>b.h/2)){
-      start.b={...b,...p};change(start.b)
-    }
+    const outside=Math.abs(dx*cs+dy*sn)>b.w/2||Math.abs(dy*cs-dx*sn)>b.h/2
+    // A second finger may still start a pinch, but never recenter on a tap.
+    start={...p,b,corner,outside:!corner&&outside}
   }
   photo.onpointermove=e=>{
-    if(!pointers.has(e.pointerId))return
+    if(locked()||!start||!pointers.has(e.pointerId))return
     const p=point(e),{width:W,height:H}=photo.querySelector('canvas')
     pointers.set(e.pointerId,p)
-    const {b,corner,x,y}=start
-    if(pointers.size===2){
-      const pair=measure()
-      change(fitFace({...scaleFace(b,pair.d/start.d,W,H),x:b.x+pair.x-x,y:b.y+pair.y-y},W,H))
-    }else if(corner){
-      change(resizeFace(b,corner[1]==='e'?1:-1,corner[0]==='s'?1:-1,p.x-x,p.y-y,W,H))
-    }else change(fitFace({...b,x:b.x+p.x-x,y:b.y+p.y-y},W,H))
+    const {b,corner,x,y,outside}=start
+    const pair=pointers.size===2?measure():null
+    if(outside)return
+    if(!start.moving){
+      const dist=pair?Math.abs(pair.d-start.d):Math.hypot(p.x-x,p.y-y)
+      if(dist<p.px*(e.pointerType==='touch'?7:4))return
+      if(!changed)remember()
+      changed=true;start.moving=true
+    }
+    if(pair)change(scaleFace(b,pair.d/start.d,W,H))
+    else if(corner)change(resizeFace(b,corner[1]==='e'?1:-1,corner[0]==='s'?1:-1,p.x-x,p.y-y,W,H))
+    else change(fitFace({...b,x:b.x+p.x-x,y:b.y+p.y-y},W,H))
   }
   photo.onpointerup=photo.onpointercancel=photo.onlostpointercapture=e=>{
-    if(pointers.delete(e.pointerId)&&pointers.size===1)start={...pointers.values().next().value,b:current()}
+    if(!pointers.delete(e.pointerId))return
+    start=null // Ignore the remaining finger until it lifts.
+    if(!pointers.size)reset()
   }
-  return ()=>{pointers.clear();start=null}
+  return reset
 }

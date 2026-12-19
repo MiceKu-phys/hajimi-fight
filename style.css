@@ -181,7 +181,7 @@ dialog:has(.workshop){width:min(960px,95vw)}
   #sample{height:175px}
   #box .workshop p{line-height:1.25}
 }
-#box #rig .builds [aria-pressed=true],#box #pinNose[aria-pressed=true]{background:var(--gold)}
+#box #rig .builds [aria-pressed=true]{background:var(--gold)}
 #box #pinNose{font-size:13px;padding:5px 12px;margin-top:6px}
 #nose{position:absolute;pointer-events:none;transform:translate(-50%,-50%);width:12px;height:12px;border-radius:50%;border:2px solid white;box-shadow:0 0 0 2px #dd563a}
 #box #sounds button{font-size:12px;padding:7px 3px}
@@ -423,6 +423,33 @@ footer{color:#64697c;text-shadow:none}
 #box #coatPanel #pickCoat[aria-pressed=true]{background:#61dffa}
 #swatch{height:19px;width:19px;border-radius:50%;border:1px solid #0005}
 #coatSize{flex:1;min-width:30px;accent-color:#217898}
+
+/* Frame and landmark gestures live on separate surfaces. */
+#frameTools>*+*,#finePanel>*+*{margin-top:10px}
+#photo.locked:not(.pickingCoat){touch-action:pan-y;cursor:default}
+#photo.locked #face i{display:none}
+#photo.locked:not(.pickingCoat) #coatCircle{pointer-events:none}
+#frameTools>.cropTools button{flex:1;white-space:nowrap;padding:10px 2px}
+#box #lockFrame[aria-pressed=true],#box .fineRow [aria-pressed=true]{background:#292637;color:white}
+#box .fineRow,#box .fineTop{display:flex;gap:6px;align-items:center}
+#box .fineRow button{flex:1;padding:10px 2px;font-size:14px;min-height:40px}
+#box .fineTop span{flex:1;color:#796c55;font-size:12px}
+#box .fineTop button{font-size:13px;padding:8px 14px}
+.workshop:has(#finePanel:not([hidden])){display:block;max-width:440px;margin-inline:auto}
+#faceBoard{position:relative;width:min(100%,43dvh);aspect-ratio:1;margin-inline:auto;user-select:none;-webkit-user-select:none}
+#facePaper{width:100%;height:100%;border-radius:14px;background:#e1dacd;pointer-events:none}
+#faceBoard [data-pin]{position:absolute;transform:translate(-50%,-50%);display:grid;place-items:center;width:38px;height:38px;touch-action:none;cursor:grab}
+#faceBoard [data-pin]:before{content:"";width:13px;height:13px;border:2px solid white;border-radius:50%;box-shadow:0 0 0 2px #1a1527,inset 0 0 0 1px #1a1527}
+#faceBoard .current:before{border-color:var(--gold);width:20px;height:20px}
+#faceBoard [data-pin]:after{content:"";position:absolute;width:3px;height:3px;background:var(--gold);border-radius:50%;box-shadow:0 0 0 1px #211d29}
+#loupe,#levelFace{position:absolute;width:25%;aspect-ratio:1;top:6px;pointer-events:none;box-shadow:0 2px 9px #11132750;border:2px solid white}
+#loupe{left:6px;border-radius:50%;border-color:var(--gold)}
+#levelFace{right:6px;border-radius:12px}
+#faceBoard.low :is(#levelFace,#loupe){top:auto;bottom:6px}
+#box #nudge button{background:white;border:1px solid #ded6c7;font-size:19px;padding:4px}
+#box #fineHint{line-height:1.45;min-height:2.9em}
+#box .fineRow #applyPins{flex:1.75}
+#finePanel button,#frameTools button{translate:none}
 
 #help.available{position:relative}
 #help.available::after{content:'';position:absolute;top:0;right:0;width:10px;height:10px;border-radius:50%;background:#ffb900;border:2px solid white}

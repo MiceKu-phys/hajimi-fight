@@ -1,3 +1,5 @@
+import {finePanel,faceEditor} from './face-editor.mjs'
+import {inCrop,solveFace,renderFace,defaults} from './alignment.mjs'
 import {coatPicker} from './coat.mjs'
 import {entrances,entries} from './routines.mjs'
 import {pickRival} from './challenge.mjs'
@@ -11,7 +13,7 @@ import {loadImage,preparePresets,patches,locate,jpg,clamp} from './photos.mjs'
 import {cooldown,moves,duel,advance,recognition,serial,count,power,presets} from './rules.mjs'
 import {workingPhoto,initialBoxes,coatSampler,turnBox,scaleFace,fitFace,bindCrop} from './photo-tools.mjs'
 import {base,featurePoints,traceHead,rim,validOutline} from './outline.mjs'
-import {detectRefined,profilePortrait,refinedRecognition} from './identify.mjs'
+import {detectRefined,refinedRecognition} from './identify.mjs'
 import {showLandmarks,tips} from './landmarks.mjs'
 import {drawPerks,perkLabels,fingerprint} from './perks.mjs'
 import {cloudPose,endpoint} from './cloud.mjs'
@@ -314,17 +316,18 @@ async function editor(file,target,cloud,onAdopt,auto){
   const handles=['nw','ne','sw','se'].map(id=>'<i data-corner="'+id+'"></i>').join('')
   modal(target?'补拍正脸':'照片工坊',
     '<div class="modeBar"><div id="note" aria-live="polite"></div><button id="scanFace">自动识别</button></div>'+
-    '<div class="workshop"><section>'+
+    '<div class="workshop"><section>'+finePanel+'<div id="frameTools">'+
     '<div class="photoTools"><button data-turn="-1">↶ 左转</button><button data-turn="1">↷ 右转</button><button data-turn="2">倒转 180°</button></div>'+
     '<div id="photo"><div id="face">'+handles+'</div><i id="nose"></i></div>'+
-    '<div class="cropTools"><b>框住猫脸</b><button id="fitPhoto">选整张</button><button id="resetFace">重置框</button></div>'+
+    '<div class="fineRow faceActions"><button id="editPins" class="gold">校准五官</button><button id="symmetry">一键对称</button></div>'+
+    '<div class="cropTools"><button id="lockFrame" aria-pressed="false">锁框</button><button id="undoFrame" disabled>撤销</button><button id="fitPhoto">选整张</button><button id="resetFace">重置框</button></div>'+
     '<label class="row">大小<input type="range" id="zoomFace" min="1" max="150" step=".25" aria-label="脸框大小"></label>'+
-    '<p class="cropHint">拖动黄框，拉四角或双指缩放。'+(target?'保留身体、战力和词条。':'身体和四肢自动取毛色。')+'</p>'+
+    '<p class="cropHint" id="cropHint"></p>'+
     (target?'':'<div id="coatPanel"><div class="cropTools"><button id="pickCoat" aria-pressed="false"><i id="swatch"></i>取毛色</button><input id="coatSize" aria-label="取毛范围" type="range" min="4" max="32" step=".5"><button id="autoCoat">自动</button></div><small></small></div>')+
-    '<details id="precision"><summary>微调宽高、角度和鼻尖</summary>'+
+    '<details id="precision"><summary>微调脸框宽高和角度</summary>'+
     [['size','宽度',1,150],['height','高度',1,150],['angle','框角度',-180,180]].map(([id,s,min,max])=>'<label class="row">'+s+'<input type="range" id="'+id+'" min="'+min+'" max="'+max+'" step=".25"></label>').join('')+
-    '<button id="pinNose" aria-pressed="false">定位鼻尖</button> <small>开启后点照片上的鼻子</small></details>'+
-    '<details id="editHead"><summary>修头型 · 耳尖、两腮、下巴</summary><canvas id="outline" width="512" height="512" aria-label="拖动黄点贴合头部轮廓"></canvas><div class="split"><p>拖动黄点贴合轮廓，头型随猫保存。</p><button id="retrace">重新描边</button></div></details></section>'+
+    '</details>'+
+    '<details id="editHead"><summary>修头型 · 耳尖、两腮、下巴</summary><canvas id="outline" width="512" height="512" aria-label="拖动黄点贴合头部轮廓"></canvas><div class="split"><p>拖动黄点贴合轮廓，头型随猫保存。</p><button id="retrace">重新描边</button></div></details></div></section>'+
     '<section><canvas id="sample"></canvas><div id="rating"></div><p id="advice"></p><input type="text" id="name" maxlength="6" placeholder="给猫取名（最多 6 个字）"><button class="gold wide" id="adopt">收进图鉴并出战</button><div id="rig"></div></section></div>')
   if(target){
     $$('#name,#rig').forEach(el=>el.hidden=true)
@@ -379,7 +382,7 @@ async function editor(file,target,cloud,onAdopt,auto){
   }
   const cancel=()=>{controller?.abort();cancelAnimationFrame(frame)}
   dialog.addEventListener('close',cancel,{once:true})
-  let custom=null,eyes=null,handle=-1,outlineKey=''
+  let custom=null,eyes=null,handle=-1,outlineKey='',pins=null
   const editor=$('#outline'),editBox=$('#editHead')
   const g=editor.getContext('2d')
   function paintOutline(src,profile){
@@ -429,11 +432,11 @@ async function editor(file,target,cloud,onAdopt,auto){
     const parts=patches(img,textureBoxes(),true)
     picker?.apply(img,parts)
     const head=boxes[0]
-    const key=JSON.stringify(head)
+    const key=JSON.stringify([head,pins])
     if(key!==outlineKey){custom=null;outlineKey=key}
     if(mirror)parts[0]=mirror.portrait
     const profile=mirror?.features||featurePoints(head,[eyes?.[0],eyes?.[1],nose],W,H)
-    const outline=custom||(mirror?base:traceHead(parts[0],profile))
+    const outline=custom||(pins?.side?base:traceHead(parts[0],profile))
     if(editBox.open)paintOutline(parts[0],outline)
     appearance={features:profile,outline,faceAspect:mirror?1:head.h/head.w}
     stats=target?{...target,...appearance}:{...rating,paws,build,...appearance}
@@ -445,7 +448,7 @@ async function editor(file,target,cloud,onAdopt,auto){
   function draw(){
     const b=boxes[0]
     if(picker)picker.locate(img,hasBody?boxes[1]:sampleCoat(b))
-    $('#nose').hidden=!nose
+    $('#nose').hidden=!nose||!!pins
     if(nose)Object.assign($('#nose').style,{left:nose.x*100+'%',top:nose.y*100+'%'})
     Object.assign(rect.style,{top:(b.y-b.h/2)/H*100+'%',left:(b.x-b.w/2)/W*100+'%',
       width:b.w/W*100+'%',height:b.h/H*100+'%',transform:'rotate('+b.angle+'rad)'})
@@ -465,36 +468,111 @@ async function editor(file,target,cloud,onAdopt,auto){
     if(!rating.assessed)advice='已按原图配色。手动取景不增加四爪分数。'
     updateAvailability()
   }
+  const undo=$('#undoFrame'),lock=$('#lockFrame'),history=[]
+  const isLocked=()=>photo.classList.contains('locked')
+  function setLock(on){
+    resetPointers()
+    photo.classList.toggle('locked',on)
+    lock.setAttribute('aria-pressed',on)
+    lock.textContent=on?'解锁':'锁框'
+    $('#cropHint').textContent=on?'脸框已锁定。可校准五官，或解锁后重新框脸。':'拖框内移动，拉角或双指缩放。框好后点「校准五官」。'
+    for(const el of $$('#precision input,#zoomFace'))el.disabled=on
+  }
+  function remember(){
+    if(history.length>=16)history.shift()
+    history.push({head:boxes[0],pins,eyes,nose,custom,locked:isLocked(),status:note.textContent})
+    undo.disabled=false
+  }
+  function align(value){
+    const plan=value&&solveFace(boxes[0],value)
+    pins=plan?value:null
+    mirror=plan?renderFace(img,plan):null
+    $('#symmetry').textContent=pins?.side?'取消对称':'一键对称'
+    $('#symmetry').setAttribute('aria-pressed',!!pins?.side)
+    $('#editPins').textContent=pins?'微调五官':'校准五官'
+    custom=null
+  }
   function changeFace(next){
     takeControl()
-    mirror=null
+    if(pins){align(null);note.textContent='已重新框脸 · 可再次校准五官'}
     boxes[0]=next
     draw()
   }
-  const pin=$('#pinNose')
-  pin.onclick=()=>{picker?.cancel();pin.setAttribute('aria-pressed',pin.getAttribute('aria-pressed')!=='true')}
-  const resetPointers=bindCrop(photo,()=>boxes[0],changeFace,pin,p=>{
-    nose={x:p.x/W,y:p.y/H,score:1}
-    changeFace(boxes[0])
-  })
-  $('#fitPhoto').onclick=()=>changeFace({x:W/2,y:H/2,w:W,h:H,angle:0})
+  const resetPointers=bindCrop(photo,()=>boxes[0],changeFace,isLocked,remember)
+  lock.onclick=()=>{takeControl();setLock(!isLocked())}
+  undo.onclick=()=>{
+    const item=history.pop()
+    if(!item)return
+    takeControl();clearMarkers()
+    boxes[0]=item.head;eyes=item.eyes;nose=item.nose
+    align(item.pins)
+    outlineKey=JSON.stringify([item.head,pins]);custom=item.custom
+    note.textContent=item.status
+    setLock(item.locked);undo.disabled=!history.length;draw()
+  }
+  $('#fitPhoto').onclick=()=>{
+    remember();setLock(false);changeFace({x:W/2,y:H/2,w:W,h:H,angle:0})
+  }
   $('#resetFace').onclick=()=>{
+    remember();setLock(false)
     eyes=nose=custom=null;clearMarkers();changeFace(initialBoxes(img)[0])
   }
-  $('#zoomFace').oninput=e=>{
-    const b=boxes[0]
-    changeFace(scaleFace(b,+e.target.value/(100*Math.max(b.w/W,b.h/H)),W,H))
+  for(const input of $$('#zoomFace,#precision input')){
+    let pending=false
+    input.onchange=()=>{pending=false}
+    input.oninput=()=>{
+      if(!pending)remember()
+      pending=true
+      const b=boxes[0],id=input.id
+      if(id==='zoomFace')return changeFace(scaleFace(b,+input.value/(100*Math.max(b.w/W,b.h/H)),W,H))
+      const v=+input.value
+      const part=id==='angle'?{angle:v*Math.PI/180}:id==='size'?{w:v*W/100}:{h:v*H/100}
+      changeFace(fitFace({...b,...part},W,H))
+    }
   }
-  for(const id of ['size','height','angle'])$('#'+id).oninput=e=>{
-    const v=+e.target.value
-    const part=id==='angle'?{angle:v*Math.PI/180}:id==='size'?{w:v*W/100}:{h:v*H/100}
-    changeFace(fitFace({...boxes[0],...part},W,H))
+  function controls(){
+    if(pins)return pins
+    const points=[eyes?.[1],eyes?.[0],nose].map((p,i)=>{
+      if(!p)return defaults[i]
+      const uv=inCrop(boxes[0],p.x*W,p.y*H)
+      return uv.every(x=>x>.01&&x<.99)?uv:defaults[i]
+    })
+    return {points,side:0}
   }
+  function toggleEditor(on){
+    for(const el of $$('#frameTools,.modeBar,.workshop section+section'))el.hidden=on
+    dialog.scrollTop=0
+  }
+  function commitPins(value){
+    remember();takeControl()
+    align(value);clearMarkers();setLock(true);draw()
+    note.textContent=pins?.side?'已对称 · 可切换取样侧':pins?'双眼已摆平 · 鼻尖已居中':'已还原原图'
+  }
+  const editPins=faceEditor($('#finePanel'),value=>{
+    toggleEditor(false)
+    if(value)commitPins(value)
+  })
+  $('#editPins').onclick=()=>{
+    if(processing)takeControl()
+    resetPointers();picker?.cancel();toggleEditor(true)
+    editPins(img,boxes[0],controls())
+  }
+  $('#symmetry').onclick=()=>{
+    if(processing)takeControl()
+    const prev=controls(),[a,b,n]=prev.points
+    const side=prev.sourceSide||(n[0]>=(a[0]+b[0])/2?-1:1)
+    const next={...prev,sourceSide:prev.side||side,side:prev.side?0:side}
+    if(!solveFace(boxes[0],next)&&!prev.side)return $('#editPins').click()
+    commitPins(next)
+  }
+  setLock(false)
   $$('[data-turn]').forEach(button=>button.onclick=()=>{
     const turn=Number(button.dataset.turn)
     resetPointers();takeControl();clearMarkers()
-    pin.setAttribute('aria-pressed',false)
-    custom=eyes=nose=mirror=null;outlineKey=''
+    history.length=0;undo.disabled=true
+    if(pins)note.textContent='照片已旋转 · 可重新识别或校准'
+    align(null);setLock(false)
+    custom=eyes=nose=null;outlineKey=''
     boxes=boxes.map((b,i)=>{
       const rotated=turnBox(b,W,H,turn)
       // Preserve identified fur and paw samples in their local orientation.
@@ -558,20 +636,32 @@ async function editor(file,target,cloud,onAdopt,auto){
           return result
         })
         if(stale())return
-        if(r.profile&&!target)mirror=profilePortrait(natural,r.profile)
       }finally{natural.close()}
       // If the detector cannot see a face, keep the user's crop in place.
       const previous=boxes[0]
-      mirror=r.profile&&!target?mirror:null
+      history.length=0;undo.disabled=true
       hasBody=r.bodyVisible.some(Boolean)
       boxes=locate(img,r)
       if(!r.face&&!r.profile)boxes[0]=previous
       eyes=r.face?r.points:null;nose=r.face?r.points[2]:null
+      align(null)
       r.paws.forEach((p,i)=>paws[i]=!!p)
       rating=assess(r)
+      if(r.face){
+        const points=[r.points[1],r.points[0],nose].map(p=>inCrop(boxes[0],p.x*W,p.y*H))
+        if(points.flat().every(v=>v>=0&&v<=1))align({points,side:0})
+      }else if(r.profile){
+        const {eye,nose:tip}=r.profile
+        const dx=(tip.x-eye.x)*W,dy=(tip.y-eye.y)*H
+        const side=dx>0?-1:1,d=Math.hypot(dx,dy)/Math.hypot(.16,.17)
+        const angle=Math.atan2(dy,dx)-Math.atan2(.17,-side*.16)
+        boxes[0]={x:tip.x*W+.19*d*Math.sin(angle),y:tip.y*H-.19*d*Math.cos(angle),w:d,h:d,angle}
+        align({points:defaults,side,profile:true})
+      }
+      setLock(!!pins)
       advice=tips(r)+(original?' 已沿用相同照片的首次鉴定。':'')
-      $('#note').textContent=target?(r.face?'正脸已定位，请确认预览。':'正脸未看清，请重新选照片或手动框选。'):
-        (r.face?'已定位猫脸':r.profile?'已定位侧脸':'眼鼻未看清')+' · 躯干 '+r.bodyVisible.filter(Boolean).length+'/2 · 估计可见 '+count(r)+' 爪'
+      $('#note').textContent=target?(r.face?'正脸已定位，请确认预览。':r.profile?'侧脸已对称，可校准或取消对称。':'正脸未看清，请重新选照片或手动框选。'):
+        (r.face?'已定位猫脸':r.profile?'侧脸已对称':'眼鼻未看清')+' · 躯干 '+r.bodyVisible.filter(Boolean).length+'/2 · 估计可见 '+count(r)+' 爪'
       showLandmarks(photo,r,target)
       photo.insertAdjacentHTML('afterend','<div id="legend">'+(target?'黄色眼鼻':'黄色眼鼻 · 蓝色躯干 · 绿色四肢')+' <button>隐藏标记</button></div>')
       $('#legend button').onclick=e=>{

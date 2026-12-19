@@ -21,7 +21,7 @@ export function showLandmarks(container,r,onlyHead){
 }
 export function tips(r){
   const text=[]
-  if(r.profile)text.push('侧脸已计分，另一侧用镜像预览。可在图鉴补拍正脸。')
+  if(r.profile)text.push('侧脸仅按实际识别计分。可在五官校准中切换取样侧。')
   else if(!r.face)text.push('眼鼻没看清，可在图鉴补拍正脸。')
   if(!r.bodyVisible.every(Boolean))text.push('换到侧面，让脖子和尾根都入镜。')
   if(!r.paws.every(Boolean))text.push('等猫迈步、四爪错开时再拍一张。')

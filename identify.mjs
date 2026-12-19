@@ -155,57 +155,6 @@ export function refinedRecognition(pose,recognition){
   return result
 }
 
-// Side portrait experiment. Map the visible eye to one front-facing eye
-// socket, then reflect the sampled half. Output is a texture, never evidence.
-export function profilePortrait(img,{eye,nose}){
-  const w=img.width,h=img.height
-  const dx=(nose.x-eye.x)*w,dy=(nose.y-eye.y)*h
-  const length=Math.hypot(dx,dy)
-  if(length<3)throw new RangeError('侧脸参照不足')
-  const src=document.createElement('canvas'),s=Math.min(1,1600/Math.max(w,h))
-  src.width=Math.round(w*s);src.height=Math.round(h*s)
-  const g=src.getContext('2d',{willReadFrequently:true})
-  g.drawImage(img,0,0,src.width,src.height)
-  const pixels=g.getImageData(0,0,src.width,src.height).data
-  const portrait=document.createElement('canvas')
-  const size=512
-  portrait.width=portrait.height=size
-  const ctx=portrait.getContext('2d'),tex=ctx.createImageData(size,size)
-  const side=dx>=0?1:-1
-  // Side-view UV guide normalized by eye-to-nose distance. Sample closer
-  // to the back of the head above the eye to avoid projecting open sky.
-  // Per row: v, then (along,down) at the midline, eye column and temple.
-  const rails=[
-    [0,-1.36,-.28,-1.66,-.38,-2.13,-.56],
-    [.23,-.51,-.29,-.87,-.28,-1.92,-.26],
-    [.40,.28,-.171,-.19,-.24,-1.56,-.05],
-    [.52,.66,.022,0,0,-1.09,.25],
-    [.59,.83,.082,.027,.292,-1.27,.76],
-    [.68,.99,.105,.13,.48,-1.33,1.04],
-    [.78,.74,.42,.22,.77,-1.29,1.31],
-    [1,.37,.95,-.05,1.17,-1.08,1.47]
-  ]
-  for(let j=0;j<size;j++)for(let i=0;i<size;i++){
-    const u=Math.abs((i+.5)/size-.5),v=(j+.5)/size
-    const row=rails.findIndex(r=>r[0]>=v)
-    const prev=rails[row-1],next=rails[row]
-    const t=(v-prev[0])/(next[0]-prev[0])
-    const k=u<=.16?1:3,f=u<=.16?u/.16:Math.min(1,(u-.16)/.24)
-    const interp=a=>prev[a]*(1-t)+next[a]*t
-    const nearEye=Math.exp(-(((v-.52)/.105)**2))
-    const along=(interp(k)*(1-f)+interp(k+2)*f)*(1-.28*nearEye*Math.min(1,u/.105))
-    const down=interp(k+1)*(1-f)+interp(k+3)*f
-    const x=(eye.x*w+dx*along-side*dy*down)*s
-    const y=(eye.y*h+dy*along+side*dx*down)*s
-    const ix=Math.max(0,Math.min(src.width-1,Math.round(x)))
-    const iy=Math.max(0,Math.min(src.height-1,Math.round(y)))
-    const from=4*(iy*src.width+ix),to=4*(j*size+i)
-    tex.data.set(pixels.subarray(from,from+4),to)
-  }
-  ctx.putImageData(tex,0,0)
-  return {portrait,features:[[.34,.52],[.66,.52],[.5,.68]]}
-}
-
 // Optional local check for a missed light sock. Use only where at least two
 // other detected feet give a light reference and a missing limb is plausible.
 // This must never grant points for an unrelated highlight anywhere in the frame.
