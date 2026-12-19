@@ -1,14 +1,36 @@
-let runtime
+let runtime,ready=false
+export const modelSize='66 MB'
+export async function modelAvailable(){return ready}
 async function load(progress,signal){
   const ort=await import('./vendor/ort.wasm.min.mjs')
   ort.env.wasm.numThreads=1
-  const session=await ort.InferenceSession.create(restoreModel(await loadModel(ort,progress,signal)),{executionProviders:['wasm']})
+  const bytes=restoreModel(await loadModel(ort,progress,signal))
+  signal?.throwIfAborted()
+  const session=await ort.InferenceSession.create(bytes,{executionProviders:['wasm']})
   return {session,ort}
 }
+async function modelBytes(ort,progress,signal){
+  const response=await fetch('./vendor/animal.onnx',{signal})
+  if(!response.ok)throw Error('Missing model')
+  return new Uint8Array(await response.arrayBuffer())
+}
+export async function prepareModel(progress,signal){
+  // Cancelled downloads can be retried immediately, even before the old
+  // fetch rejects. A late rejection must never clear a newer attempt.
+  signal?.throwIfAborted()
+  if(!runtime||runtime.signal?.aborted&&!ready){
+    const request={signal,promise:load(progress,signal)}
+    runtime=request
+    request.promise.then(()=>{if(runtime===request)ready=true},()=>{
+      if(runtime===request)runtime=null
+    })
+  }
+  return runtime.promise
+}
 const size=256, plane=size*size
-export async function detect(img,progress,signal){
-  runtime??=load(progress,signal).catch(e=>{runtime=null;throw e})
-  const {session,ort}=await runtime
+export async function detect(img,signal){
+  const {session,ort}=await prepareModel(null,signal)
+  signal?.throwIfAborted()
   return runPose(img,session,ort)
 }
 export async function runPose(img,session,ort,canvas=()=>document.createElement('canvas')){

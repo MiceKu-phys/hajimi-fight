@@ -6,14 +6,15 @@ import {approachMs,clashMs,finishMs,celebrateMs,liveTimeline} from './room-clock
 import {arenaSignals} from './signals.mjs'
 import {rates} from './power.mjs'
 import {createScene,preview,rigSettings,builds,bodyType} from './scene.mjs'
-import {loadImage,preparePresets,patches,locate,region,jpg,clamp} from './photos.mjs'
+import {loadImage,preparePresets,patches,locate,jpg,clamp} from './photos.mjs'
 import {cooldown,moves,duel,advance,recognition,serial,count,power,presets} from './rules.mjs'
+import {workingPhoto,initialBoxes,coatSampler,turnBox,scaleFace,fitFace,bindCrop} from './photo-tools.mjs'
 import {base,featurePoints,traceHead,rim,validOutline} from './outline.mjs'
 import {detectRefined,profilePortrait,refinedRecognition} from './identify.mjs'
 import {showLandmarks,tips} from './landmarks.mjs'
 import {drawPerks,perkLabels,fingerprint} from './perks.mjs'
 import {cloudPose,endpoint} from './cloud.mjs'
-import {detect} from './pose.mjs'
+import {detect,prepareModel,modelAvailable,modelSize} from './pose.mjs'
 
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)]
 const icon=id=>'<svg><use href="#'+id+'"/></svg>'
@@ -164,13 +165,69 @@ function metrics(c){
 function comment(c){
   return ['只见大脸，四条腿全靠想象。','一爪撑起整条街。','两爪着地，另外两爪在休假。','三爪鼎立，再找一只爪！','四爪齐全，看谁嗓门大！'][count(c)]
 }
+async function prepareLocal(note,signal){
+  note.innerHTML='<span role="status">正在准备本机识别…</span><progress class="hfMeter" aria-label="识猫模型"></progress>'
+  const [line,bar]=note.children
+  let last=-1
+  await prepareModel((loaded,total)=>{
+    const pct=Math.floor(100*loaded/total)
+    if(pct===last||signal.aborted||!line.isConnected)return
+    last=pct;bar.max=total;bar.value=loaded
+    line.textContent=pct===100?'正在校验并启动模型…':'识猫模型 '+pct+'% · '+(loaded/1e6).toFixed(1)+' / '+(total/1e6).toFixed(1)+' MB'
+  },signal)
+  signal.throwIfAborted()
+}
 function collection(target=null,onAdopt=cat=>choose(cat,0)){
   if(busy)return
-  const intro=target?'给「'+safe(target.name)+'」换一张正脸。只更新脸部外观，战力 '+power(target)+' 和原词条保持不变。':'请拍一只猫，尽量拍全眼鼻、躯干和四只爪子。侧脸也可以收，之后可从图鉴补拍正脸。'
-  const method=endpoint?'<label class="row"><input type="checkbox" id="useCloud">云端识别 · 仅本次</label><p class="muted">勾选后将发送最长边 384 像素的缩略图给识别服务，可能包含背景和人物。原图留在本机。取消勾选可使用本机识别。</p>':'<p class="muted">照片仅在本机处理。首次自动定位需要约 39 MB 模型包，也可以手动框选。</p>'
-  modal(target?'补拍正脸':'拍照识猫','<p>'+intro+'</p>'+method+'<label class="upload gold wide">'+icon('camera')+'选择照片<input id="file" type="file" accept="image/*" hidden></label><label class="upload wide" id="take">打开相机<input type="file" accept="image/*" capture="environment" hidden></label>')
-  if(!matchMedia('(pointer:coarse)').matches)$('#take').hidden=true
-  $$('input[type=file]').forEach(el=>el.onchange=()=>{if(el.files[0])editor(el.files[0],target,!!$('#useCloud')?.checked,onAdopt)})
+  const title=target?'补拍正脸':'拍照识猫'
+  const intro=target?'只更新「'+safe(target.name)+'」的正脸，保留战力和词条。':'自动识别能根据眼鼻、躯干和四爪评估战力。手动只需框脸，身体和四肢自动取毛色。'
+  function pick(auto){
+    const method=endpoint?'<label class="row"><input type="checkbox" id="useCloud">云端识别 · 仅本次</label><p class="muted">勾选后发送最长边 384 像素的缩略图给识别服务，可能包含背景和人物。原图留在本机。</p>':''
+    modal(title,'<p>'+(auto?'选图后自动识别，可继续手动校准。':'手动框脸 · 随时可以切到自动识别。')+'</p>'+method+
+      '<label class="upload gold wide">'+icon('camera')+'选择照片<input id="file" type="file" accept="image/*" hidden></label><label class="upload wide" id="take">'+icon('camera')+'打开相机<input type="file" accept="image/*" capture="environment" hidden></label><button class="wide" id="changeMode">切换识别方式</button>')
+    if(!matchMedia('(pointer:coarse)').matches)$('#take').hidden=true
+    $('#changeMode').onclick=()=>collection(target,onAdopt)
+    $$('input[type=file]').forEach(el=>el.onchange=()=>{
+      if(el.files[0])editor(el.files[0],target,!!$('#useCloud')?.checked,onAdopt,auto)
+    })
+  }
+  if(endpoint)return pick(true)
+  modal(title,'<p>'+intro+'</p><div id="note" class="modelState" aria-live="polite">照片只在本机处理。</div>'+
+    '<div class="modeChoices"><button id="autoMode" class="gold wide">下载模型自动识别 · '+modelSize+'</button>'+
+    '<button id="manualMode" class="wide">手动框脸 · 免下载</button></div>')
+  const auto=$('#autoMode'),hand=$('#manualMode'),note=$('#note')
+  let request
+  const stop=()=>request?.abort()
+  dialog.addEventListener('close',stop,{once:true})
+  function chooseMode(automatic){
+    stop();dialog.removeEventListener('close',stop)
+    pick(automatic)
+  }
+  hand.onclick=()=>chooseMode(false)
+  modelAvailable().then(cached=>{
+    if(request||!auto.isConnected)return
+    auto.textContent=cached?'自动识别 · 本机已就绪':'下载模型自动识别 · '+modelSize
+    note.textContent=cached?'模型已在本机，可以离线使用。':'照片仅在本机处理。首次下载约 '+modelSize+'，建议使用 Wi-Fi。'
+  })
+  auto.onclick=async()=>{
+    if(request&&!request.signal.aborted){
+      stop()
+      note.textContent='已取消。可继续下载，也可先手动框脸。'
+      auto.textContent='继续下载 · 自动识别'
+      return
+    }
+    const attempt=request=new AbortController()
+    auto.textContent='取消下载'
+    try{
+      await prepareLocal(note,attempt.signal)
+      if(!attempt.signal.aborted&&auto.isConnected&&dialog.open)chooseMode(true)
+    }catch{
+      if(attempt.signal.aborted||!auto.isConnected)return
+      attempt.abort()
+      note.textContent='模型还没准备好。请检查网络后重试，或先手动框脸。'
+      auto.textContent='重试自动识别'
+    }
+  }
 }
 function features(canvas){
   const c=document.createElement('canvas');c.width=c.height=96
@@ -240,39 +297,60 @@ async function studio(cat){
   setupPreview(view,build=>view.draw({...cat,build},images),bodyType(cat))
   view.draw(cat,images)
 }
-async function editor(file,target,cloud,onAdopt){
+async function editor(file,target,cloud,onAdopt,auto){
   const url=URL.createObjectURL(file)
   modal('正在读取照片','<p>正在准备贴图…</p>')
   let img,photoKey,priorBody
   const token=revision
   try{
-    ;[img,photoKey,priorBody]=await Promise.all([loadImage(url),target?null:fingerprint(file),
+    ;[img,photoKey,priorBody]=await Promise.all([loadImage(url).then(source=>workingPhoto(source)),target?null:fingerprint(file),
       target?Promise.all([target.fur,...(target.legs||[])].map(loadImage)):null])
   }catch{
     if(revision===token&&dialog.open)modal('无法读取','<p>请换用浏览器支持的 JPG、PNG 或 WebP 照片。</p>')
     return
   }finally{URL.revokeObjectURL(url)}
   if(token!==revision||!dialog.open)return
-  const labels=['脸部','身体','左前腿','右前腿','左后腿','右后腿']
-  modal(target?'补拍正脸':'照片工坊','<p id="note">正在'+(cloud?'云端':'本机')+'定位，直接拖动可改为手动。</p><div class="workshop"><section><div id="photo"><div id="face"></div><i id="nose"></i></div><div class="parts">'+labels.map(s=>'<button>'+s+'</button>').join('')+'</div><button id="pinNose" aria-pressed="false">定位鼻尖</button><p>拖动取景框，尽量包含耳尖和下巴。点「定位鼻尖」后点原图。</p><details id="editHead"><summary>修头型 · 耳尖、两腮、下巴</summary><canvas id="outline" width="512" height="512" aria-label="拖动黄点贴合头部轮廓"></canvas><div class="split"><p>拖动黄点贴合轮廓，头型随猫保存。</p><button id="retrace">重新描边</button></div></details>'+
-    [['size','宽度',2,100],['height','高度',2,100],['angle','旋转',-180,180]].map(([id,s,min,max])=>'<label class="row">'+s+'<input type="range" id="'+id+'" min="'+min+'" max="'+max+'" step=".5"></label>').join('')+
-    '<div class="row" id="toggles">'+['左前爪','右前爪','左后爪','右后爪'].map(s=>'<button class="pawtoggle">'+s+'</button>').join('')+'</div><p>手动调整只改变贴图。四爪计分以自动定位为准。</p></section>'+
-    '<section><canvas id="sample"></canvas><div id="rating"></div><p id="advice"></p><div id="rig"></div><input type="text" id="name" maxlength="6" placeholder="给猫取名（最多 6 个字）"><button class="gold wide" id="adopt">收进图鉴并出战</button></section></div>')
+  const handles=['nw','ne','sw','se'].map(id=>'<i data-corner="'+id+'"></i>').join('')
+  modal(target?'补拍正脸':'照片工坊',
+    '<div class="modeBar"><div id="note" aria-live="polite"></div><button id="scanFace">自动识别</button></div>'+
+    '<div class="workshop"><section>'+
+    '<div class="photoTools"><button data-turn="-1">↶ 左转</button><button data-turn="1">↷ 右转</button><button data-turn="2">倒转 180°</button></div>'+
+    '<div id="photo"><div id="face">'+handles+'</div><i id="nose"></i></div>'+
+    '<div class="cropTools"><b>框住猫脸</b><button id="fitPhoto">选整张</button><button id="resetFace">重置框</button></div>'+
+    '<label class="row">大小<input type="range" id="zoomFace" min="1" max="150" step=".25" aria-label="脸框大小"></label>'+
+    '<p class="cropHint">拖动黄框，拉四角或双指缩放。'+(target?'保留身体、战力和词条。':'身体和四肢自动取毛色。')+'</p>'+
+    '<details id="precision"><summary>微调宽高、角度和鼻尖</summary>'+
+    [['size','宽度',1,150],['height','高度',1,150],['angle','框角度',-180,180]].map(([id,s,min,max])=>'<label class="row">'+s+'<input type="range" id="'+id+'" min="'+min+'" max="'+max+'" step=".25"></label>').join('')+
+    '<button id="pinNose" aria-pressed="false">定位鼻尖</button> <small>开启后点照片上的鼻子</small></details>'+
+    '<details id="editHead"><summary>修头型 · 耳尖、两腮、下巴</summary><canvas id="outline" width="512" height="512" aria-label="拖动黄点贴合头部轮廓"></canvas><div class="split"><p>拖动黄点贴合轮廓，头型随猫保存。</p><button id="retrace">重新描边</button></div></details></section>'+
+    '<section><canvas id="sample"></canvas><div id="rating"></div><p id="advice"></p><input type="text" id="name" maxlength="6" placeholder="给猫取名（最多 6 个字）"><button class="gold wide" id="adopt">收进图鉴并出战</button><div id="rig"></div></section></div>')
   if(target){
-    $$('.parts,#toggles,#toggles+p,#name,#rig').forEach(el=>el.hidden=true)
+    $$('#name,#rig').forEach(el=>el.hidden=true)
     $('#adopt').textContent='确认换脸 · 保留原战力和词条'
   }
   $('#adopt').insertAdjacentHTML('afterend','<button class="wide" id="retry">重新选照片</button>')
   $('#retry').onclick=()=>collection(target,onAdopt)
   const editRevision=revision,photo=$('#photo'),rect=$('#face')
-  const W=img.naturalWidth,H=img.naturalHeight
-  photo.style.width=Math.min(430,innerHeight*.325*W/H)+'px'
-  photo.prepend(img)
+  let W,H,sampleCoat
+  function mount(){
+    W=img.width;H=img.height
+    photo.style.aspectRatio=W+'/'+H
+    photo.style.width='min(100%, 430px, '+(43*W/H)+'dvh)'
+    photo.querySelector('canvas')?.remove()
+    photo.prepend(img)
+    sampleCoat=coatSampler(img)
+  }
+  mount()
   const view=preview($('#sample'))
   let build
   setupPreview(view,i=>{build=i;draw()})
-  let boxes=locate(img),manual=false,part=0,nose,stats,frame,mirror,appearance
-  let advice='自动定位完成后查看评分。手动收猫按基础档保存。'
+  let boxes=initialBoxes(img),manual=false,nose,stats,frame,mirror,appearance,hasBody=false
+  let advice='只需框脸。手动收猫按基础档，自动识别的四爪才计分。'
+  function textureBoxes(){
+    if(!hasBody)boxes[1]=sampleCoat(boxes[0])
+    return paws.some(Boolean)?boxes:boxes.slice(0,2)
+  }
+  const paws=[false,false,false,false]
   const original=target?null:owned.find(c=>c.photoKey===photoKey&&c.assessed)
   function assess(r){
     if(target)return target
@@ -280,19 +358,24 @@ async function editor(file,target,cloud,onAdopt){
       const {ratedPaws,recognition,sharp,stripe,perks}=original
       return {photoKey,ratedPaws,recognition,sharp,stripe,perks,assessed:true}
     }
-    const parts=patches(img,boxes,true),f=features(parts[0]),body=features(parts[1])
+    const parts=patches(img,textureBoxes(),true),f=features(parts[0]),body=features(parts[1])
     const data={photoKey,assessed:!!r,ratedPaws:r?count(r):0,recognition:r?refinedRecognition(r,recognition):{face:0,body:0},
       sharp:f.sharp,stripe:Math.round(f.stripe*.4+body.stripe*.6)}
     return {...data,perks:drawPerks(photoKey,data)}
   }
-  let rating=assess(null),processing=true
-  const adopt=$('#adopt')
-  const updateAvailability=()=>{adopt.disabled=processing&&!manual&&!$('#note button')}
-  const observer=new MutationObserver(updateAvailability)
-  observer.observe($('#note'),{childList:true})
-  updateAvailability()
-  const paws=[false,false,false,false]
-  const toggles=$$('.pawtoggle'),tabs=$$('.parts button')
+  let rating=assess(null),processing=false,controller
+  const adopt=$('#adopt'),note=$('#note')
+  const scan=$('#scanFace')
+  function updateAvailability(){
+    adopt.disabled=processing
+    scan.hidden=cloud
+    scan.textContent=processing?'取消识别':rating.assessed?'重新识别':'自动识别'
+    if(!processing&&!cloud)modelAvailable().then(cached=>{
+      if(!processing&&scan.isConnected&&!cached)scan.textContent='下载识别 · '+modelSize
+    })
+  }
+  const cancel=()=>{controller?.abort();cancelAnimationFrame(frame)}
+  dialog.addEventListener('close',cancel,{once:true})
   let custom=null,eyes=null,handle=-1,outlineKey=''
   const editor=$('#outline'),editBox=$('#editHead')
   const g=editor.getContext('2d')
@@ -324,7 +407,7 @@ async function editor(file,target,cloud,onAdopt){
       if(d<dist){dist=d;handle=i}
     })
     if(handle<0)return
-    manual=true;updateAvailability();custom=stats.outline.map(point=>[...point])
+    takeControl();custom=stats.outline.map(point=>[...point])
     editor.setPointerCapture(e.pointerId)
     draw()
   }
@@ -340,7 +423,7 @@ async function editor(file,target,cloud,onAdopt){
   $('#retrace').onclick=()=>{custom=null;draw()}
   editBox.ontoggle=()=>{if(editBox.open)draw()}
   function update(){
-    const parts=patches(img,boxes,true)
+    const parts=patches(img,textureBoxes(),true)
     const head=boxes[0]
     const key=JSON.stringify(head)
     if(key!==outlineKey){custom=null;outlineKey=key}
@@ -351,68 +434,74 @@ async function editor(file,target,cloud,onAdopt){
     appearance={features:profile,outline,faceAspect:mirror?1:head.h/head.w}
     stats=target?{...target,...appearance}:{...rating,paws,build,...appearance}
     $$('#rig .builds button').forEach((el,i)=>el.setAttribute('aria-pressed',i===bodyType(stats)))
-    $('#rating').innerHTML=processing&&!manual&&!target?'<p>定位完成后显示战力和词条</p>':metrics(stats)
+    $('#rating').innerHTML=processing&&!target?'<p>定位完成后显示战力和词条</p>':metrics(stats)
     $('#advice').textContent=target?'只换脸，保留首次鉴定结果。':advice
     view.draw(stats,target?[parts[0],...priorBody]:parts.map((im,i)=>i>1&&!paws[i-2]?parts[1]:im))
   }
   function draw(){
-    const b=boxes[part]
-    $('#nose').hidden=!nose||part!==0
+    const b=boxes[0]
+    $('#nose').hidden=!nose
     if(nose)Object.assign($('#nose').style,{left:nose.x*100+'%',top:nose.y*100+'%'})
     Object.assign(rect.style,{top:(b.y-b.h/2)/H*100+'%',left:(b.x-b.w/2)/W*100+'%',
-      width:b.w/W*100+'%',height:b.h/H*100+'%',transform:'rotate('+b.angle+'rad)',borderRadius:'8px'})
-    $('#size').max=$('#height').max=part===0?150:100
+      width:b.w/W*100+'%',height:b.h/H*100+'%',transform:'rotate('+b.angle+'rad)'})
+    $('#zoomFace').value=100*Math.max(b.w/W,b.h/H)
     $('#size').value=b.w/W*100;$('#height').value=b.h/H*100;$('#angle').value=b.angle*180/Math.PI
-    tabs.forEach((el,i)=>el.classList.toggle('active',i===part))
-    toggles.forEach((b,i)=>{b.classList.toggle('on',paws[i]);b.setAttribute('aria-pressed',paws[i])})
     cancelAnimationFrame(frame)
     frame=requestAnimationFrame(()=>{if(revision===editRevision&&dialog.open)update()})
   }
-  function correct(){
-    if(!part)mirror=null
-    if(!rating.assessed)advice='手动取景只改外观。想提高战力，可重新选照片并等待自动识别。'
-    if(!manual)$('#note').textContent='手动校准中 · 右侧或下方可旋转预览并试动作。'
-    manual=true;updateAvailability()
-    if(part>=2)paws[part-2]=true
+  function clearMarkers(){
+    photo.querySelector('#landmarks')?.remove()
+    $('#legend')?.remove()
+  }
+  function takeControl(){
+    if(manual)return
+    manual=true;controller?.abort();processing=false
+    note.textContent=cloud?'手动框脸':'手动框脸 · 可切换自动识别'
+    if(!rating.assessed)advice='已按原图配色。手动取景不增加四爪分数。'
+    updateAvailability()
+  }
+  function changeFace(next){
+    takeControl()
+    mirror=null
+    boxes[0]=next
     draw()
   }
-  function drag(e){
-    const r=photo.getBoundingClientRect(),b=boxes[part]
-    const x=(e.clientX-r.left)*W/r.width,y=(e.clientY-r.top)*H/r.height
-    boxes[part]=part===0?{...b,x,y}:region(img,x,y,b.w,b.h,b.angle)
-    correct()
-  }
   const pin=$('#pinNose')
-  let pinPointer
-  pin.onclick=()=>{part=0;pin.setAttribute('aria-pressed',pin.getAttribute('aria-pressed')!=='true');draw()}
-  photo.onpointerdown=e=>{
-    if(pin.getAttribute('aria-pressed')==='true'){
-      pinPointer=e.pointerId
-      const r=photo.getBoundingClientRect()
-      nose={x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height,score:1}
-      pin.setAttribute('aria-pressed',false)
-      correct();return
-    }
-    pinPointer=null;photo.setPointerCapture(e.pointerId);drag(e)
+  pin.onclick=()=>pin.setAttribute('aria-pressed',pin.getAttribute('aria-pressed')!=='true')
+  const resetPointers=bindCrop(photo,()=>boxes[0],changeFace,pin,p=>{
+    nose={x:p.x/W,y:p.y/H,score:1}
+    changeFace(boxes[0])
+  })
+  $('#fitPhoto').onclick=()=>changeFace({x:W/2,y:H/2,w:W,h:H,angle:0})
+  $('#resetFace').onclick=()=>{
+    eyes=nose=custom=null;clearMarkers();changeFace(initialBoxes(img)[0])
   }
-  photo.onpointermove=e=>{if(e.pointerId!==pinPointer&&photo.hasPointerCapture(e.pointerId)&&e.buttons)drag(e)}
-  for(const id of ['size','height','angle'])$('#'+id).oninput=()=>{
-    const b=boxes[part]
-    const w=+$('#size').value/100*W,h=+$('#height').value/100*H,angle=+$('#angle').value*Math.PI/180
-    boxes[part]=part===0?{...b,w,h,angle}:region(img,b.x,b.y,w,h,angle)
-    correct()
+  $('#zoomFace').oninput=e=>{
+    const b=boxes[0]
+    changeFace(scaleFace(b,+e.target.value/(100*Math.max(b.w/W,b.h/H)),W,H))
   }
-  tabs.forEach((b,i)=>b.onclick=()=>{part=i;pin.setAttribute('aria-pressed',false);draw()})
-  toggles.forEach((b,i)=>b.onclick=()=>{paws[i]=!paws[i];manual=true;$('#note').textContent='已手动核对四爪。';draw()})
+  for(const id of ['size','height','angle'])$('#'+id).oninput=e=>{
+    const v=+e.target.value
+    const part=id==='angle'?{angle:v*Math.PI/180}:id==='size'?{w:v*W/100}:{h:v*H/100}
+    changeFace(fitFace({...boxes[0],...part},W,H))
+  }
+  $$('[data-turn]').forEach(button=>button.onclick=()=>{
+    const turn=Number(button.dataset.turn)
+    resetPointers();takeControl();clearMarkers()
+    pin.setAttribute('aria-pressed',false)
+    custom=eyes=nose=mirror=null;outlineKey=''
+    boxes=boxes.map((b,i)=>{
+      const rotated=turnBox(b,W,H,turn)
+      // Preserve identified fur and paw samples in their local orientation.
+      return i?{...rotated,w:b.w,h:b.h,angle:b.angle+turn*Math.PI/2}:rotated
+    })
+    img=workingPhoto(img,turn)
+    mount();draw()
+  })
   draw()
-  const controller=new AbortController()
-  const stale=()=>manual||revision!==editRevision||!dialog.open
-  const cancel=()=>{observer.disconnect();controller.abort()}
-  dialog.addEventListener('close',cancel,{once:true})
   $('#adopt').onclick=async()=>{
-    observer.disconnect()
     const btn=$('#adopt');btn.disabled=true;manual=true;cancel();update()
-    const [face,fur,...legs]=patches(img,boxes)
+    const [face,fur,...legs]=patches(img,textureBoxes())
     try{
       const texture=jpg(mirror?.portrait||face)
       if(target){
@@ -425,7 +514,7 @@ async function editor(file,target,cloud,onAdopt){
         return
       }
       const cat={...stats,name:$('#name').value.trim()||'巷口哈基米',face:texture,
-        fur:jpg(fur),legs:legs.map((leg,i)=>paws[i]?jpg(leg):null),paws:[...paws]}
+        fur:jpg(fur),legs:paws.map((found,i)=>found?jpg(legs[i]):null),paws:[...paws]}
       const key=await store('add',cat)
       cat.id=key+4;owned.unshift(cat)
       if(revision===editRevision&&dialog.open)onAdopt(cat)
@@ -435,47 +524,71 @@ async function editor(file,target,cloud,onAdopt){
       if(revision===editRevision)$('#advice').textContent='保存失败，请检查浏览器存储权限和可用空间。'
     }
   }
-  const timeout=cloud?setTimeout(cancel,30000):null
-  try{
-    const natural=await createImageBitmap(img)
-    let r,pass=0
+  async function recognize(){
+    controller?.abort()
+    const request=controller=new AbortController()
+    const stale=()=>controller!==request||manual||revision!==editRevision||!dialog.open
+    manual=false;processing=true
+    clearMarkers()
+    note.textContent='正在'+(cloud?'云端':'本机')+'定位，拖动可直接手动框脸。'
+    updateAvailability();draw()
+    const timeout=cloud?setTimeout(()=>request.abort(),30000):null
     try{
+      if(!cloud){
+        await prepareLocal(note,request.signal)
+        if(stale())return
+        note.textContent='正在本机定位猫脸和四爪…'
+      }
+      const natural=await createImageBitmap(img)
+      let r,pass=0
+      try{
+        if(stale())return
+        r=cloud?await cloudPose(natural,request.signal):await detectRefined(natural,async input=>{
+          if(stale())throw Error('editor closed')
+          const result=await detect(input,request.signal)
+          if(!stale())$('#note').textContent='正在核对眼鼻、躯干和四爪 · 第 '+(++pass)+' 次定位'
+          return result
+        })
+        if(stale())return
+        if(r.profile&&!target)mirror=profilePortrait(natural,r.profile)
+      }finally{natural.close()}
+      // If the detector cannot see a face, keep the user's crop in place.
+      const previous=boxes[0]
+      mirror=r.profile&&!target?mirror:null
+      hasBody=r.bodyVisible.some(Boolean)
+      boxes=locate(img,r)
+      if(!r.face&&!r.profile)boxes[0]=previous
+      eyes=r.face?r.points:null;nose=r.face?r.points[2]:null
+      r.paws.forEach((p,i)=>paws[i]=!!p)
+      rating=assess(r)
+      advice=tips(r)+(original?' 已沿用相同照片的首次鉴定。':'')
+      $('#note').textContent=target?(r.face?'正脸已定位，请确认预览。':'正脸未看清，请重新选照片或手动框选。'):
+        (r.face?'已定位猫脸':r.profile?'已定位侧脸':'眼鼻未看清')+' · 躯干 '+r.bodyVisible.filter(Boolean).length+'/2 · 估计可见 '+count(r)+' 爪'
+      showLandmarks(photo,r,target)
+      photo.insertAdjacentHTML('afterend','<div id="legend">'+(target?'黄色眼鼻':'黄色眼鼻 · 蓝色躯干 · 绿色四肢')+' <button>隐藏标记</button></div>')
+      $('#legend button').onclick=e=>{
+        const layer=$('#landmarks')
+        layer.style.display=layer.style.display?'':'none'
+        e.currentTarget.textContent=layer.style.display?'显示标记':'隐藏标记'
+      }
+      draw()
+    }catch(e){
       if(stale())return
-      r=cloud?await cloudPose(natural,controller.signal):await detectRefined(natural,async input=>{
-        if(stale())throw Error('editor closed')
-        const result=await detect(input,controller.signal)
-        if(!stale())$('#note').textContent='正在核对眼鼻、躯干和四爪 · 第 '+(++pass)+' 次定位'
-        return result
-      })
-      if(stale())return
-      if(r.profile&&!target)mirror=profilePortrait(natural,r.profile)
-    }finally{natural.close()}
-    boxes=locate(img,r);eyes=r.face?r.points:null;nose=r.face?r.points[2]:null
-    r.paws.forEach((p,i)=>paws[i]=!!p)
-    rating=assess(r)
-    advice=tips(r)+(original?' 已沿用相同照片的首次鉴定。':'')
-    $('#note').textContent=target?(r.face?'正脸已定位，请确认预览。':'正脸未看清，请重新选照片或手动框选。'):
-      (r.face?'已定位猫脸':r.profile?'已定位侧脸':'眼鼻未看清')+' · 躯干 '+r.bodyVisible.filter(Boolean).length+'/2 · 估计可见 '+count(r)+' 爪'
-    showLandmarks(photo,r,target)
-    photo.insertAdjacentHTML('afterend','<div id="legend">'+(target?'黄色眼鼻':'黄色眼鼻 · 蓝色躯干 · 绿色四肢')+' <button>隐藏标记</button></div>')
-    $('#legend button').onclick=e=>{
-      const layer=$('#landmarks')
-      layer.style.display=layer.style.display?'':'none'
-      e.currentTarget.textContent=layer.style.display?'显示标记':'隐藏标记'
+      advice='取景框已保留。可重试自动识别，或直接手动收猫。'
+      $('#note').textContent=cloud?'云端未能完成识别，请重选照片使用本机定位或手动框选。':'自动定位不可用，可重试或手动框脸。'
+      draw()
+    }finally{
+      clearTimeout(timeout)
+      if(!stale()){processing=false;updateAvailability();draw()}
     }
-    draw()
-  }catch(e){
-    if(stale())return
-    advice='可重新选照片再试，或手动框选。'
-    $('#note').textContent=cloud?'云端未能完成识别，请重选照片使用本机定位或手动框选。':'自动定位不可用，请手动框选。'
-    draw()
-  }finally{
-    observer.disconnect()
-    processing=false
-    if(!stale())updateAvailability()
-    clearTimeout(timeout)
-    dialog.removeEventListener('close',cancel)
   }
+  scan.onclick=()=>{
+    if(processing){
+      takeControl();note.textContent='已取消，取景框已保留。';draw()
+    }else recognize()
+  }
+  if(auto||cloud)await recognize()
+  else {takeControl();draw()}
 }
 import {cue,vocalize,silence,enable,stop,ready,bank,catalog,types} from './sound.mjs'
 dialog.addEventListener('close',()=>{if(!busy)stop()})
@@ -495,7 +608,7 @@ function scoreTable(){
 }
 $('#help').onclick=()=>{
   if(busy)return
-  modal('怎么玩？','<h3>01　拍猫，尽量拍全四爪</h3><p>点「拍照识猫」，选单猫照。图鉴里可以补拍正脸，不会改变战力和词条。用黄框圈住头和耳朵，展开「修头型」可拖动黄点，核对四爪，保存就能上场。眼鼻、躯干和四爪识别越完整，起步越强。自动识别越完整，可抽取的词条越多。词条增加独吼、同招或克制得分。手动取景仅改外观。</p><h3>02　自选对战</h3><p>点「直接对战」，再点「选择我方」和「选择对手」。两边都能用自己收集的猫或四只内置猫，选好后点「开始对战」。也可以保留我方猫，点「随机对战」抽对手，或点「好友对战」创建房间。把链接发给好友，双方选猫、准备好后同步开战。房间实况为 1 倍速，赛后回放可调速。俯视镜头跟随两猫中心，拖动可以绕场看，双击复位。</p><h3>03　先吵架，再抱团</h3><p>开场互哈不计分。之后哈气收招得分，老吴发声时蓄力，嚼糖专防哈气。克制成功，输的一方停招罚站 '+cooldown+' 秒。</p>'+scoreTable()+'<p>表内是基础值。老吴按实际发声秒数计分，换气和喵叫不加分。词条加成另计。</p><p>最后抱团乱抓，总分低的夹尾逃跑。同分时先发声的猫赢。</p><p>图鉴和记录只在这台设备的当前浏览器保存，清除网站数据会丢失。内置猫使用示例全身照片。点图鉴中的猫可以试动作。</p>')
+  modal('怎么玩？','<h3>01　拍猫，尽量拍全四爪</h3><p>点「拍照识猫」，选单猫照。图鉴里可以补拍正脸，不会改变战力和词条。照片可以左右旋转或倒转。拖动黄框圈住猫脸，拉四角或双指缩放。无需逐一圈爪，没识别到的部位会用原图毛色补齐。眼鼻、躯干和四爪识别越完整，起步越强。自动识别越完整，可抽取的词条越多。词条增加独吼、同招或克制得分。手动取景仅改外观。</p><h3>02　自选对战</h3><p>点「直接对战」，再点「选择我方」和「选择对手」。两边都能用自己收集的猫或四只内置猫，选好后点「开始对战」。也可以保留我方猫，点「随机对战」抽对手，或点「好友对战」创建房间。把链接发给好友，双方选猫、准备好后同步开战。房间实况为 1 倍速，赛后回放可调速。俯视镜头跟随两猫中心，拖动可以绕场看，双击复位。</p><h3>03　先吵架，再抱团</h3><p>开场互哈不计分。之后哈气收招得分，老吴发声时蓄力，嚼糖专防哈气。克制成功，输的一方停招罚站 '+cooldown+' 秒。</p>'+scoreTable()+'<p>表内是基础值。老吴按实际发声秒数计分，换气和喵叫不加分。词条加成另计。</p><p>最后抱团乱抓，总分低的夹尾逃跑。同分时先发声的猫赢。</p><p>图鉴和记录只在这台设备的当前浏览器保存，清除网站数据会丢失。内置猫使用示例全身照片。点图鉴中的猫可以试动作。</p>')
 }
 $('#records').onclick=()=>{
   if(busy)return

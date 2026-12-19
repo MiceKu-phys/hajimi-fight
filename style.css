@@ -82,13 +82,37 @@ p,.muted{color:#706858;line-height:1.7;font-size:14px}
 #box .card.selected{border-color:#efb422}
 #box .remove{background:none;color:#a83925;padding:6px;font-size:13px}
 #photo{position:relative;max-width:100%;margin:14px auto;touch-action:none;cursor:crosshair;overflow:hidden;background:#eee;border-radius:12px}
-#photo img{display:block;width:100%;pointer-events:none}
-#face{position:absolute;border:2px dashed var(--gold);border-radius:50%;box-shadow:0 0 0 500px #0003;pointer-events:none}
+#photo canvas{display:block;width:100%;height:100%;pointer-events:none}
+#face{position:absolute;border:2px solid var(--gold);box-shadow:0 0 0 500px #16172966,inset 0 0 0 1px #241c1980;pointer-events:none;z-index:1}
+#face i{width:36px;height:36px;position:absolute;pointer-events:auto;display:grid;place-items:center;transform:translate(-50%,-50%)}
+#face i:after{content:"";width:14px;height:14px;border:2px solid #292632;border-radius:5px;background:var(--gold);box-shadow:0 0 0 1px #fff}
+#face i[data-corner^=s]{top:100%}
+#face i[data-corner^=n]{top:0}
+#face i[data-corner$=e]{left:100%}
+#face i[data-corner$=w]{left:0}
+#face i:is([data-corner=nw],[data-corner=se]){cursor:nwse-resize}
+#face i:is([data-corner=ne],[data-corner=sw]){cursor:nesw-resize}
+#box .photoTools,#box .cropTools,#box .modeBar{display:flex;align-items:center;gap:6px}
+#box .modeBar{margin:10px 0 14px;padding:9px 10px;background:#f0eadf;border-radius:12px;min-height:60px;font-size:13px}
+#box .modeBar #note{flex:1;min-width:0;margin:0;line-height:1.4}
+#box .modeBar button{flex:none;padding:9px;background:#272532;color:white;font-size:13px}
+#box .photoTools{margin:0 0 10px}
+#box .photoTools button{flex:1;white-space:nowrap;padding:9px 2px;font-size:14px}
+#box .cropTools b{flex:1;font-size:15px}
+#box .cropTools button{padding:7px 10px;font-size:13px}
+#box .cropHint{color:#76654a}
+#box .workshop input[type=range]{height:25px;cursor:pointer}
+#box #precision .row{margin:8px 0}
+#box .modeChoices{display:grid;gap:10px}
+#box .modeChoices button{min-height:48px}
+#box .modelState{padding:12px 14px;border-radius:12px;background:#f0eadf;font-size:14px}
+#box .hfMeter{display:block;width:100%;height:10px;accent-color:#ed8426;margin:8px 0 0}
+#box #changeMode{margin:6px 0;background:transparent;font-size:14px}
+#box .workshop #adopt{font-size:17px}
+#box #nose{z-index:2}
 .dot{position:absolute;border-radius:50%;background:var(--gold);width:12px;height:12px;transform:translate(-50%,-50%);border:2px solid #fff;box-shadow:0 1px 6px #0005}
 input{accent-color:#e5a600;min-width:0}
 input[type=text]{padding:10px 12px;border:1px solid #ded5bf;border-radius:9px;width:100%}
-#box .pawtoggle{flex:1;font-size:14px;padding:10px 0}
-#box .pawtoggle.on{background:#29271f;color:#ffd35a}
 #box .metrics{font-weight:800;background:#f1ebdf;border-radius:12px;display:flex;justify-content:space-around;font-size:14px;padding:12px 4px}
 .notice{display:flex;align-items:center;gap:10px;font-size:14px;color:#6e5942}
 #toast{position:fixed;bottom:22%;left:50%;transform:translateX(-50%);border-radius:20px;background:#151412e6;padding:12px 22px;pointer-events:none;text-align:center}
@@ -144,9 +168,7 @@ dialog:has(.workshop){width:min(960px,95vw)}
 .workshop section>*+*,#rig details,#rig .row{margin-top:10px}
 .workshop #photo{margin-top:0}
 #sample{display:block;width:100%;height:clamp(160px,32vh,330px);object-fit:contain;background:radial-gradient(#e3dbcf,#b9ac99);border-radius:12px;touch-action:none;cursor:grab}
-#box .parts{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-#box .parts button,#box #rig button{font-size:14px;padding:8px;flex:1}
-#box .parts .active{background:var(--gold)}
+#box #rig button{font-size:14px;padding:8px;flex:1}
 #box #rig .row{gap:6px}
 #box .row input{flex:1}
 #box summary{cursor:pointer;font-weight:700}

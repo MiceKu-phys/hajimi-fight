@@ -1,42 +1,21 @@
-// The optional model stays completely out of the initial download.
-let enabled = false
-export async function detect(image,signal) {
-  const note = document.getElementById('note')
-  const cached=enabled||await window.hajimiModelCached()
-  if (!note?.isConnected||signal?.aborted) throw new Error('editor closed')
-  if(!cached){
-    note.textContent = '手动框选不用下载。自动定位仅在本机运行，建议用 Wi-Fi，缓存后可离线用。'
-    const load = document.createElement('button')
-    load.className='gold wide'
-    load.textContent = '下载自动定位包（约 39 MB）'
-    note.append(' ', load)
-    await new Promise((resolve,reject)=>{
-      const observer=new MutationObserver(()=>{if(!load.isConnected)stop()})
-      function finish(){observer.disconnect();signal?.removeEventListener('abort',stop)}
-      function stop(){finish();reject(new Error('manual mode'))}
-      observer.observe(document.getElementById('box'),{childList:true,subtree:true})
-      signal?.addEventListener('abort',stop,{once:true})
-      load.onclick=()=>{finish();resolve()}
-    })
-  }
-  if(!note.isConnected||signal?.aborted)throw new Error('editor closed')
-  if(!enabled){
-    note.innerHTML='<span role="status"></span><progress class="hfMeter" aria-label="自动定位包"></progress>'
-    const [line,bar]=note.children
-    line.textContent=cached?'正在加载已缓存的识猫包…':'正在准备下载…'
-    let last=-1
-    const update=(loaded,total)=>{
-      const pct=Math.floor(100*loaded/total)
-      if(pct===last||!line.isConnected)return
-      last=pct
-      bar.max=total;bar.value=loaded
-      line.textContent=pct===100?'已接收，正在校验并启动识别…':
-        (cached?'加载缓存 ':'识猫包 ')+pct+'% · '+(loaded/1e6).toFixed(1)+' / '+(total/1e6).toFixed(1)+' MB'
-    }
-    const local=await import('./pose-local.mjs')
-    const result=await local.detect(image,update,signal)
-    enabled=true
-    return result
-  }
-  return (await import('./pose-local.mjs')).detect(image)
+// The entry screen and the photo editor share the same optional runtime.
+// An aborted attempt may leave verified chunks in Cache Storage, never a
+// rejected promise that prevents the next attempt.
+let local
+export const modelSize='39 MB'
+export async function modelAvailable(){
+  if(local)return true
+  try{return !!await window.hajimiModelCached?.()}catch{return false}
+}
+export async function prepareModel(progress,signal){
+  if(local)return
+  const module=await import('./pose-local.mjs')
+  signal.throwIfAborted()
+  await module.prepareModel(progress,signal)
+  signal.throwIfAborted()
+  local=module
+}
+export async function detect(image,signal){
+  signal.throwIfAborted()
+  return local.detect(image,signal)
 }
