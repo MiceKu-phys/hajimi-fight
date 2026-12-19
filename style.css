@@ -283,7 +283,7 @@ footer{color:#64697c;text-shadow:none}
 .at-home #lobby{display:flex;position:absolute;inset:0;isolation:isolate;overflow:hidden;flex-direction:column;align-items:center;justify-content:center;gap:min(2vh,18px);padding: max(10vh,65px) 0 max(2vh,env(safe-area-inset-bottom));background:linear-gradient(106deg,#ffb224,#ffdc53 49.4%,#24212c 49.5% 50.4%,#8de7fa 50.5%,#53c6f7);color:#221f2b}
 #lobby:before,.rays{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(#24212c30 1.6px,transparent 2px) 0 0/10px 10px;mask-image:radial-gradient(ellipse,transparent 40%,black 97%)}
 #lobby .rays{background:repeating-conic-gradient(from -14deg at 50% 50%,#fff6 0 2deg,transparent 3deg 16deg);mask-image:radial-gradient(ellipse,#000 12%,transparent 65%)}
-#lobby h1{position:relative;margin:0;font-size:min(12.5vw,10vh,112px);line-height:1.16;letter-spacing:-.055em;transform:rotate(-5deg) skew(-10deg);font-weight:1000;color:#fffaf1;-webkit-text-stroke:.13em #211f29;paint-order:stroke fill;filter:drop-shadow(.024em .07em #211f29);z-index:1}
+#lobby h1{position:relative;margin:0;font-size:min(17vw,11vh,122px);line-height:1.16;letter-spacing:-.055em;transform:rotate(-5deg) skew(-10deg);font-weight:1000;color:#fffaf1;-webkit-text-stroke:.13em #211f29;paint-order:stroke fill;filter:drop-shadow(.024em .07em #211f29);z-index:1}
 #lobby h1 span{color:#ff663c}
 #lobby h1 small{display:table;letter-spacing:.32em;font:italic 1000 .21em/1.4 Arial,sans-serif;background:#211f29;color:#fff;letter-spacing:.36em;margin:-.15em auto 0;padding:0 1.1em;-webkit-text-stroke:0}
 .posters{display:flex;position:relative;flex:0 1 43vh;width:min(103vw,105vh,1150px);min-height:0;justify-content:space-between;align-items:center}

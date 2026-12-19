@@ -140,6 +140,9 @@ export function model(scene,cat,images,side){
   head.scale.setScalar(.97+.32*(shape.face-1))
   const express=makeHead(head,cat,images[0],coat)
   const wag=makeTail(body,coat,shape.length)
+  const dust=mesh(root,new T.RingGeometry(.79,1,40),new T.MeshBasicMaterial({
+    color:0xfff3cb,transparent:true,depthWrite:false,side:T.DoubleSide}),0,.016,0)
+  dust.rotation.x=-pi/2;dust.castShadow=dust.receiveShadow=false
   const bellyShadow=shadow(root,0,0,1.65,2.45,.32)
   let turn=0,focus=0
   const target=new T.Vector3()
@@ -172,6 +175,14 @@ export function model(scene,cat,images,side){
     const fear=recoil*rigSettings.recoil
     const push=hiss*thrust*(motion.lean??1)
     const {curl=0,recoil:yieldToKick=0}=state
+    const extra=state.routine||{}
+    const {turn:prowl=0,low=0,bank:leanSide=0,sway:shift=0,rise=0,nod=0,tilt:cock=0,reach:extend=0}=extra
+    const cloud=extra.dust||0
+    dust.visible=cloud>0&&cloud<1
+    if(dust.visible){
+      dust.scale.setScalar(.48+1.15*Math.sqrt(cloud))
+      dust.material.opacity=.68*(1-cloud)**2
+    }
     const grapple=clash*(1-curl)
     // +Z runs along the spine. Roll about the ribcage, keeping the
     // lower flank planted and each cat's belly facing its opponent.
@@ -184,6 +195,7 @@ export function model(scene,cat,images,side){
     // Let the hips lead the side step, then turn the neck back to the rival.
     const sidle=.32*sideStep+dir*(.103*sway+.13*spit+swerve)
     root.rotation.y-=sidle+curl*(pi/2+dir*(1.29+.17*challenge-pi/2))
+    root.rotation.y-=dir*prowl
     const squat=.21*duck+.12*thud+.115*peek+.08*inhale+.15*load+.193*wind+.135*land+.12*prep+.084*chew
     const jump=.39*lift+.49*air+.24*Math.sin(pi*clash)
     body.rotation.z=.105*prance+dir*(.115*sway+.085*shiver+.16*peek+.116*lean+.084*lift+.065*jolt+grapple*(.2*sin(roll*12)+.09*pawBeat))
@@ -203,6 +215,16 @@ export function model(scene,cat,images,side){
     head.rotation.y=crab+.84*sidle+pose.turn+dir*(facing-(.55-.41*challenge)*glance+.162*rush+.208*press+.167*follow-.04*howl+.11*jolt+.22*tilt)+near*(-.40*lane+.08*dir)+.19*tick*dir
     head.rotation.z=twist*(1-.33*howl-.2*press)-dir*(.245*lean+.32*startled)
     head.rotation.x=.22*peek-.22*thud-.14*note+.085*shiver+.31*grapple-.28*pitch+.18*lag-.38+.159*challenge-.106*howl-.53*hiss-.115*press-.141*voice-.18*startled+.18*chew+.114*wind-.12*jolt+.108*grind-.26*flinch+.12*tick-.085*near
+    body.position.y+=rise*.46-low
+    body.position.x+=dir*(shift+.76*leanSide)
+    body.rotation.x-=rise*.51
+    body.rotation.z+=dir*leanSide
+    spine.obj.morphTargetInfluences[0]=clamp(spine.obj.morphTargetInfluences[0]+(extra.arch||0),0,1.22)
+    neck.position.z+=extend*.56
+    head.position.z+=extend*.44
+    head.rotation.y+=dir*prowl*.92
+    head.rotation.x+=nod
+    head.rotation.z+=dir*cock
     if(curl){
       const blend=(a,b)=>T.MathUtils.lerp(a,b,curl)
       body.rotation.x=blend(body.rotation.x,.11-.17*yieldToKick)
@@ -230,6 +252,7 @@ export function model(scene,cat,images,side){
     const open=act===7?0:(opening+.29*clash+.29*yieldToKick)*rigSettings.jaw*(motion.voice||1)
     express({...pose,open})
     body.updateMatrix()
+    pose.swish+=(extra.tail||0)*2.6
     wag(t,pose,dir,clash,flee,state.still,curl)
     bellyShadow.material.opacity=.32/(1+jump*1.8)
     legs.forEach(({bend,s,front,foot})=>{
@@ -255,7 +278,7 @@ export async function createScene(canvas,onProjection){
   const renderer=new T.WebGLRenderer({canvas,antialias:true})
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(39,1,.07,55)
-  await arena(scene)
+  const frameBackdrop=arena(scene)
   let models=[],action=null,clash=0,loser=-1,last=0,version=0,yaw=0,tilt=0,drag
   let w,h
   function resize(){
@@ -330,9 +353,11 @@ export async function createScene(canvas,onProjection){
     // Leave the upper stage clear for projected voices without pushing
     // the nearer cat into the speed control during an end-on view.
     if(a.actors)center.y+=.31*scale*(1-depth*depth)
+    if(a.intro)center.y+=.27*scale*Math.max(...states.map(s=>s.routine?.stretch||0))
     camera.position.set(radius*sin(angle)*Math.cos(elevation),radius*sin(elevation),
       radius*Math.cos(angle)*Math.cos(elevation)).add(center)
     camera.lookAt(center)
+    frameBackdrop(camera.position)
     renderer.render(scene,camera)
     // Read the rendered skeleton after head separation and camera tracking.
     // Coordinates are CSS pixels, independent of the WebGL pixel ratio.

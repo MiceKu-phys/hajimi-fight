@@ -1,3 +1,4 @@
+import {arrival,flourish} from './routines.mjs'
 import {cooldown,returnTime} from './rules.mjs'
 // Distance is measured in model units, with local +Z pointing towards the nose.
 const {sin,cos,PI:pi}=Math
@@ -199,7 +200,9 @@ export function blocking(a,clash,loser,aspect){
     const window=intro?(p-(leading?.109:.21))/(leading?.8:.78):0
     const lost=a?.finish&&i===loser
     const flee=lost?ramp(p,.05,.28):0
-    const bounce=intro?bounds(window,(rush?2:4)+(leading?0:1),rush?1.12:.88):
+    const style=intro&&a.styles?.[i]
+    const routine=intro?(style&&style!=='skip'?arrival(style,window):null):flourish(own,fe.near)
+    const bounce=intro?routine?.bounce??bounds(window,(rush?2:4)+(leading?0:1),rush?1.12:.88):
       lost?bounds((p-.22)/.78,5,.52):
       fe.jump?fe.jump:
       planted?bounds(0):
@@ -223,18 +226,18 @@ export function blocking(a,clash,loser,aspect){
     const recoil=grappleBeat(kick+.5)*curl
     const distance=mix(range-close,.57+.102*recoil,contact)+run*Math.max(13,aspect*5)
     const yaw=axis+spin
-    const lateral=hop*.24+dir*(intro?.12:.035)*bounce.lean-
+    const lateral=dir*(routine?.lane||0)+hop*.24+dir*(intro?.12:.035)*bounce.lean-
       dir*(fe.lane*.27*fe.near+.36*contact*(1-curl))+
       dir*mark*(.25*hitPose.peek+.18*hitPose.shock)
     const walk=lost?.61*flee:intro?.26*bounce.up:own.move===5?.33*pulse(q,.19,.34,.87,1):0
     return {
-      axis,drift,sideStep,sidePhase:orbit.step+i*1.16,hitPose,
+      axis,drift,routine,sideStep,sidePhase:orbit.step+i*1.16,hitPose,
       x:cx-dir*distance*cos(yaw)+lateral*sin(yaw),z:cz+dir*distance*sin(yaw)+lateral*cos(yaw),
-      yaw:yaw-dir*pi*flee,flee,run,challenge:intro?curve(p/.23):Number(ready),walk:walk+.29*fe.creep,step:phase+fe.step,bounce,
+      yaw:yaw-dir*pi*flee,flee,run,challenge:intro?curve(p/.23):Number(ready),walk:(routine?.walk??walk)+.29*fe.creep,step:(routine?.step??phase)+fe.step,bounce,
       still,quiet:!!own.encounter?.quiet||stare,
       interrupted:own.reaction?.from,clock:still?own.clock-own.seconds+(stare?0:.74):own.clock,clipTime:own.elapsed,clipLength:own.clip?.duration,
       near:fe.near,lane:fe.lane,chatter:own.chatter,warble:own.warble,flinch:fe.flinch,tick:fe.tick,
-      prep:intro?sin(curve(p/.42)*pi):brace,react:Math.max(fe.flinch,respond),
+      prep:intro?(routine?0:sin(curve(p/.42)*pi)):brace,react:Math.max(fe.flinch,respond),
       press:self.press+respondScale*.34*other.press,follow:self.follow,
       rush:self.surge+respondScale*other.counter,brace,
       impact:final?pulse(clash,hit-.014,hit+.02,hit+.06,hit+.16):strongest('impact'),

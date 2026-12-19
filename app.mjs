@@ -1,3 +1,4 @@
+import {entrances,entries} from './routines.mjs'
 import {pickRival} from './challenge.mjs'
 import {installRooms} from './rooms.mjs'
 import {installRing} from './ring.mjs'
@@ -566,8 +567,9 @@ async function fight(match=null){
       countdown()
     })
   }
-  info.textContent=game.approach==='rush'?'发现对手 · 大跳突进':'发现对手 · 碎跳试探'
-  await runPhase(approachMs(game),p=>scene.pose({...game,intro:true,progress:p}))
+  const styles=entrances(game)
+  info.textContent=styles.map(id=>entries[id]).join('  ·  ')
+  await runPhase(approachMs(game),p=>scene.pose({...game,styles,intro:true,progress:p}))
   info.hidden=true
   await runPhase(game.duration*1000,p=>{
     const actors=advance(game,game.duration*p)
@@ -660,7 +662,7 @@ function shareControls(url,label,help){
     catch{field.select();button.textContent='已选中链接，请手动复制'}
   }
   if($('#sendLink'))$('#sendLink').onclick=async()=>{
-    try{await navigator.share({title:'哈基米对决',url})}
+    try{await navigator.share({title:'哈基斗',url})}
     catch(e){if(e.name!=='AbortError')toast('分享失败，请复制链接')}
   }
 }

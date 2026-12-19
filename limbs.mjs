@@ -24,6 +24,12 @@ export function footTarget(s,front,dir,shape,state,pose,jump,stride){
   const z=(front?-.26:.17)*shock+(front?.14*recover:0)+((front?.58:-.645)+s*.073)*shape.length+.34*walk*stride*Math.sin(cycle)+
     (front?.268*reach+.081*hiss:0)+flight*(front?(near?.225:-.12):(near?-.19:.16))+
     .27*pitch+hug*(front?.49+s*.105*beat:.36)
+  if(state.routine){
+    const {stretch=0,paw:raise=0,swat=0,spread=0,reach:extend=0}=state.routine
+    const lead=front&&near
+    return {x:x+s*(spread+.095*stretch),y:y+(lead?raise:0)+.06*stretch,
+      z:z+(front?.43:-.38)*stretch+(lead?swat:0)+(front?extend:0)}
+  }
   if(!state.curl)return {x,y,z}
   // In the rolled frame downward reaches across the opponent's belly.
   // Hook the shoulders with the front paws, fold and extend the hocks.
